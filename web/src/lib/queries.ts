@@ -1,0 +1,186 @@
+import { get, post, patch, del } from "@/lib/api";
+import type {
+  AnalyticsSummary, Booking, Facility, Institution, Instrument, Invoice,
+  Paginated, Service, ServiceOrder, Settlement, User,
+  ServiceDetail, Availability, SimilarService, RecommendedService,
+  ReviewsResponse, AiSearchResponse, PublicInstrument, Expert,
+  PlatformAnalytics, ProviderRow, ProviderDetail, BuyerRow, BuyerDetail,
+  Order, PlatformFeeConfig, FeeMode,
+} from "@/lib/types";
+
+/**
+ * Typed query-fn helpers. Pages call these inside useQuery to keep the
+ * data-fetching layer thin and consistent. Every one hits a real API endpoint.
+ */
+
+// Exchange (public)
+export interface ExchangeFilters {
+  q?: string; category?: string; accreditation?: string;
+  institutionId?: string; maxPrice?: number; maxTurnaround?: number;
+  minRating?: number; availableNow?: boolean; sort?: string;
+  page?: number; pageSize?: number;
+}
+export const fetchExchangeServices = (f: ExchangeFilters = {}) =>
+  get<Paginated<Service>>("/exchange/services", clean(f));
+export const fetchExchangeCategories = () =>
+  get<{ category: string; count: number }[]>("/exchange/categories");
+export const fetchExchangeFacets = () =>
+  get<import("@/lib/types").ExchangeFacets>("/exchange/facets");
+
+// Institutions - endpoint may return an array OR a paginated envelope; normalise to an array.
+export const fetchInstitutions = async () => {
+  const res = await get<Institution[] | Paginated<Institution>>("/institutions");
+  return Array.isArray(res) ? res : res.data;
+};
+export const fetchInstitution = (slug: string) => get<Institution>(`/institutions/${slug}`);
+
+// Services (admin scoped) + public detail
+export const fetchServices = async (params?: object) =>
+  asList(await get<Service[] | Paginated<Service>>("/services", params));
+export const fetchService = (id: string) => get<ServiceDetail>(`/services/${id}`);
+
+// v2 - rich service detail
+export const fetchServiceAvailability = (id: string, days = 10) =>
+  get<Availability>(`/services/${id}/availability`, { days });
+export const fetchSimilarServices = (id: string, coords?: { lat?: number; lng?: number }) =>
+  get<SimilarService[]>(`/services/${id}/similar`, clean(coords ?? {}));
+export const fetchRecommendedServices = (id: string) =>
+  get<RecommendedService[]>(`/services/${id}/recommended`);
+export const fetchServiceReviews = (id: string) =>
+  get<ReviewsResponse>(`/services/${id}/reviews`);
+
+// v2 - AI exchange search
+export interface AiSearchBody { requirement: string; lat?: number; lng?: number; maxPrice?: number; maxTurnaround?: number; }
+export const aiSearch = (body: AiSearchBody) =>
+  post<AiSearchResponse>("/exchange/ai-search", clean(body));
+
+// Facilities / Instruments - endpoints return a paginated envelope; normalise to arrays.
+export const fetchFacilities = async () =>
+  asList(await get<Facility[] | Paginated<Facility>>("/facilities"));
+export const fetchInstruments = async (params?: object) =>
+  asList(await get<Instrument[] | Paginated<Instrument>>("/instruments", params));
+export const fetchInstrument = (id: string) => get<Instrument>(`/instruments/${id}`);
+// Engine-driven capacity grid for an instrument (public).
+export const fetchInstrumentAvailability = (id: string, days = 14) =>
+  get<import("@/lib/types").Availability>(`/instruments/${id}/availability`, { days });
+// Maintenance windows (provider roles).
+export const addMaintenanceWindow = (
+  instrumentId: string,
+  body: { startAt: string; endAt: string; reason?: string }
+) => post<import("@/lib/types").MaintenanceWindow>(`/instruments/${instrumentId}/maintenance`, body);
+export const removeMaintenanceWindow = (instrumentId: string, mwId: string) =>
+  del(`/instruments/${instrumentId}/maintenance/${mwId}`);
+// Facility hours + holidays (provider roles).
+export const addHoliday = (facilityId: string, body: { date: string; name?: string }) =>
+  post<import("@/lib/types").Holiday>(`/facilities/${facilityId}/holidays`, body);
+export const removeHoliday = (facilityId: string, hid: string) =>
+  del(`/facilities/${facilityId}/holidays/${hid}`);
+// Public 360° instrument profile (no auth).
+export const fetchPublicInstrument = (id: string) =>
+  get<PublicInstrument>(`/instruments/public/${id}`);
+
+// Experts / skilled resources (admin scoped) + public
+export const fetchExperts = async (params?: object) =>
+  asList(await get<Expert[] | Paginated<Expert>>("/experts", params));
+export const fetchExpert = (id: string) => get<Expert>(`/experts/${id}`);
+
+export interface ExpertFilters {
+  q?: string; expertise?: string; skill?: string; institutionId?: string;
+  page?: number; pageSize?: number;
+}
+export const fetchExchangeExperts = (f: ExpertFilters = {}) =>
+  get<Paginated<Expert>>("/exchange/experts", clean(f));
+export const fetchPublicExpert = (id: string) => get<Expert>(`/experts/public/${id}`);
+
+// Orders - buyers receive parent Orders (baskets); providers/admins receive ServiceOrder lines.
+export const fetchOrders = (params?: object) =>
+  get<Paginated<Order> | Order[] | Paginated<ServiceOrder> | ServiceOrder[]>("/orders", params);
+export const fetchOrder = (id: string) => get<Order & ServiceOrder>(`/orders/${id}`);
+
+// Order thread - documents + messages between buyer, provider & platform.
+export const postOrderMessage = (lineId: string, body: string) =>
+  post<import("@/lib/types").OrderMessage>(`/orders/${lineId}/messages`, { body });
+export const postOrderReview = (lineId: string, body: { rating: number; comment?: string }) =>
+  post(`/orders/${lineId}/review`, body);
+export const deleteOrderDocument = (lineId: string, docId: string) =>
+  del<{ ok: boolean }>(`/orders/${lineId}/documents/${docId}`);
+export const uploadOrderDocument = async (lineId: string, file: File, kind?: string) => {
+  const form = new FormData();
+  form.append("file", file);
+  if (kind) form.append("kind", kind);
+  const { data } = await (await import("@/lib/api")).api.post<import("@/lib/types").OrderDocument>(`/orders/${lineId}/documents`, form);
+  return data;
+};
+export const payOrder = (id: string, body?: { method?: string; reference?: string }) =>
+  post<Order>(`/orders/${id}/pay`, body ?? {});
+
+// Cart (buyer server-side draft Order)
+export const fetchCart = () => get<Order>("/cart");
+export const addToCart = (body: { serviceId: string; quantity?: number; sampleDetails?: string; requirements?: string }) =>
+  post<Order>("/cart/items", body);
+export const updateCartItem = (lineId: string, quantity: number) =>
+  patch<Order>(`/cart/items/${lineId}`, { quantity });
+export const removeCartItem = (lineId: string) => del<Order>(`/cart/items/${lineId}`);
+export const checkoutCart = () => post<Order>("/cart/checkout", {});
+
+// Platform fee config (super-admin)
+export const fetchFeeConfig = () => get<PlatformFeeConfig>("/platform/fee-config");
+export const updateFeeConfig = (body: { feeMode: FeeMode; feeValue: number }) =>
+  patch<PlatformFeeConfig>("/platform/fee-config", body);
+
+// Invoices
+export const fetchInvoices = () => get<Paginated<Invoice> | Invoice[]>("/invoices");
+export const fetchInvoice = (id: string) => get<Invoice>(`/invoices/${id}`);
+
+// Bookings
+export const fetchBookings = (params?: object) =>
+  get<Paginated<Booking> | Booking[]>("/bookings", params);
+
+// Users
+export const fetchUsers = async () => asList(await get<User[] | Paginated<User>>("/users"));
+
+// Analytics
+export const fetchAnalyticsSummary = () => get<AnalyticsSummary>("/analytics/summary");
+export const fetchPlatformAnalytics = () => get<PlatformAnalytics>("/analytics/platform");
+
+// Operator
+export const fetchOperatorQueue = () => get<OperatorQueue>("/operator/queue");
+
+// Settlements - endpoint returns a paginated envelope; normalise to an array.
+export const fetchSettlements = async () =>
+  asList(await get<Settlement[] | Paginated<Settlement>>("/settlements"));
+
+// Platform (super-admin) console
+export const fetchPlatformProviders = async (q?: string) =>
+  (await get<{ data: ProviderRow[] }>("/platform/providers", clean({ q }))).data;
+export const fetchPlatformProvider = (id: string) =>
+  get<ProviderDetail>(`/platform/providers/${id}`);
+export const fetchPlatformBuyers = async (q?: string) =>
+  (await get<{ data: BuyerRow[] }>("/platform/buyers", clean({ q }))).data;
+export const fetchPlatformBuyer = (id: string) =>
+  get<BuyerDetail>(`/platform/buyers/${id}`);
+export const fetchPlatformOrders = (params?: object) =>
+  get<Paginated<ServiceOrder>>("/platform/orders", clean(params ?? {}));
+export const fetchPlatformOrder = (id: string) =>
+  get<ServiceOrder>(`/platform/orders/${id}`);
+
+/* ---- Ancillary response shapes not in types.ts ---- */
+export interface OperatorQueue {
+  orders: ServiceOrder[];
+  bookings: Booking[];
+}
+
+/** Helper: normalise list responses that may come paginated or as arrays. */
+export function asList<T>(res: Paginated<T> | T[] | undefined): T[] {
+  if (!res) return [];
+  return Array.isArray(res) ? res : res.data;
+}
+
+/** Strip empty/undefined filter values before sending as query params. */
+function clean(obj: object): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v !== undefined && v !== null && v !== "") out[k] = v;
+  }
+  return out;
+}

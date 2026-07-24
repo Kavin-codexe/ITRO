@@ -1,0 +1,178 @@
+import { Routes, Route, Navigate } from "react-router-dom";
+
+import PublicLayout from "@/components/layouts/PublicLayout";
+import AppLayout from "@/components/layouts/AppLayout";
+import AdminLayout from "@/components/layouts/AdminLayout";
+import OperatorLayout from "@/components/layouts/OperatorLayout";
+import PlatformLayout from "@/components/layouts/PlatformLayout";
+import ProtectedRoute from "@/components/layouts/ProtectedRoute";
+
+// Public
+import Landing from "@/pages/public/Landing";
+import Exchange from "@/pages/public/Exchange";
+import Industry from "@/pages/public/Industry";
+import Technology from "@/pages/public/Technology";
+import TestDetail from "@/pages/public/TestDetail";
+import PackageDetail from "@/pages/public/PackageDetail";
+import Packages from "@/pages/public/Packages";
+import ServiceDetail from "@/pages/public/ServiceDetail";
+import InstrumentProfile from "@/pages/public/InstrumentProfile";
+import InstitutionProfile from "@/pages/public/InstitutionProfile";
+import Providers from "@/pages/public/Providers";
+import Experts from "@/pages/public/Experts";
+import ExpertProfile from "@/pages/public/ExpertProfile";
+
+// Auth
+import Login from "@/pages/auth/Login";
+import Register from "@/pages/auth/Register";
+import RegisterProvider from "@/pages/auth/RegisterProvider";
+
+// Buyer
+import BuyerDashboard from "@/pages/buyer/Dashboard";
+import BuyerOrders from "@/pages/buyer/Orders";
+import BuyerOrderDetail from "@/pages/buyer/OrderDetail";
+import RequestQuote from "@/pages/buyer/RequestQuote";
+import BuyerInvoices from "@/pages/buyer/Invoices";
+import BuyerExchange from "@/pages/buyer/BrowseExchange";
+import BuyerCart from "@/pages/buyer/Cart";
+
+// Admin
+import AdminDashboard from "@/pages/admin/Dashboard";
+import AdminAnalytics from "@/pages/admin/Analytics";
+import AdminFacilities from "@/pages/admin/Facilities";
+import AdminInstruments from "@/pages/admin/Instruments";
+import AdminInstrumentDetail from "@/pages/admin/InstrumentDetail";
+import AdminServices from "@/pages/admin/Services";
+import AdminExperts from "@/pages/admin/Experts";
+import AdminCatalog from "@/pages/admin/Catalog";
+import AdminOrders from "@/pages/admin/Orders";
+import AdminOrderDetail from "@/pages/admin/OrderDetail";
+import AdminBookings from "@/pages/admin/Bookings";
+import AdminInvoices from "@/pages/admin/Invoices";
+import AdminUsers from "@/pages/admin/Users";
+import AdminSettings from "@/pages/admin/Settings";
+import AdminQueue from "@/pages/operator/Queue";
+
+// Operator
+import OperatorQueue from "@/pages/operator/Queue";
+
+// Platform
+import PlatformDashboard from "@/pages/platform/Dashboard";
+import PlatformProviders from "@/pages/platform/Providers";
+import PlatformProviderDetail from "@/pages/platform/ProviderDetail";
+import PlatformBuyers from "@/pages/platform/Buyers";
+import PlatformBuyerDetail from "@/pages/platform/BuyerDetail";
+import PlatformOrders from "@/pages/platform/Orders";
+import PlatformOrderDetail from "@/pages/platform/OrderDetail";
+import PlatformSettlements from "@/pages/platform/Settlements";
+import PlatformFeeSettings from "@/pages/platform/FeeSettings";
+import PlatformCatalog from "@/pages/platform/Catalog";
+
+export default function App() {
+  return (
+    <Routes>
+      {/* ---------- Public ---------- */}
+      <Route element={<PublicLayout />}>
+        <Route path="/" element={<Landing />} />
+        <Route path="/exchange" element={<Exchange />} />
+        <Route path="/industries/:slug" element={<Industry />} />
+        <Route path="/technologies/:slug" element={<Technology />} />
+        <Route path="/packages" element={<Packages />} />
+        <Route path="/tests/:slug" element={<TestDetail />} />
+        <Route path="/packages/:slug" element={<PackageDetail />} />
+        <Route path="/providers" element={<Providers />} />
+        <Route path="/experts" element={<Experts />} />
+        <Route path="/experts/:id" element={<ExpertProfile />} />
+        <Route path="/services/:id" element={<ServiceDetail />} />
+        <Route path="/instruments/:id" element={<InstrumentProfile />} />
+        <Route path="/institutions/:slug" element={<InstitutionProfile />} />
+      </Route>
+
+      {/* ---------- Auth ---------- */}
+      <Route path="/login" element={<Login />} />
+      <Route path="/register" element={<Register />} />
+      <Route path="/register-provider" element={<RegisterProvider />} />
+
+      {/* ---------- Buyer ---------- */}
+      <Route
+        path="/app"
+        element={
+          <ProtectedRoute roles={["INDUSTRY_BUYER"]}>
+            <AppLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route index element={<BuyerDashboard />} />
+        <Route path="exchange" element={<BuyerExchange />} />
+        <Route path="cart" element={<BuyerCart />} />
+        <Route path="orders" element={<BuyerOrders />} />
+        <Route path="orders/:id" element={<BuyerOrderDetail />} />
+        <Route path="request/:serviceId" element={<RequestQuote />} />
+        <Route path="invoices" element={<BuyerInvoices />} />
+      </Route>
+
+      {/* ---------- Admin ---------- */}
+      <Route
+        path="/admin"
+        element={
+          <ProtectedRoute roles={["INSTITUTION_ADMIN", "LAB_MANAGER", "SUPER_ADMIN"]}>
+            <AdminLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route index element={<AdminDashboard />} />
+        <Route path="analytics" element={<AdminAnalytics />} />
+        <Route path="orders" element={<AdminOrders />} />
+        <Route path="orders/:id" element={<AdminOrderDetail />} />
+        <Route path="bookings" element={<AdminBookings />} />
+        <Route path="queue" element={<AdminQueue />} />
+        <Route path="facilities" element={<AdminFacilities />} />
+        <Route path="instruments" element={<AdminInstruments />} />
+        <Route path="instruments/:id" element={<AdminInstrumentDetail />} />
+        <Route path="services" element={<AdminServices />} />
+        <Route path="experts" element={<AdminExperts />} />
+        <Route path="catalog" element={<AdminCatalog />} />
+        <Route path="invoices" element={<AdminInvoices />} />
+        <Route path="users" element={<AdminUsers />} />
+        <Route path="settings" element={<AdminSettings />} />
+      </Route>
+
+      {/* ---------- Operator ---------- */}
+      <Route
+        path="/operator"
+        element={
+          <ProtectedRoute roles={["OPERATOR", "LAB_MANAGER", "SUPER_ADMIN"]}>
+            <OperatorLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route index element={<OperatorQueue />} />
+      </Route>
+
+      {/* ---------- Platform ---------- */}
+      <Route
+        path="/platform"
+        element={
+          <ProtectedRoute roles={["SUPER_ADMIN"]}>
+            <PlatformLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route index element={<PlatformDashboard />} />
+        <Route path="providers" element={<PlatformProviders />} />
+        <Route path="providers/:id" element={<PlatformProviderDetail />} />
+        <Route path="buyers" element={<PlatformBuyers />} />
+        <Route path="buyers/:id" element={<PlatformBuyerDetail />} />
+        <Route path="orders" element={<PlatformOrders />} />
+        <Route path="orders/:id" element={<PlatformOrderDetail />} />
+        <Route path="institutions" element={<Navigate to="/platform/providers" replace />} />
+        <Route path="settlements" element={<PlatformSettlements />} />
+        <Route path="catalog" element={<PlatformCatalog />} />
+        <Route path="fee-config" element={<PlatformFeeSettings />} />
+      </Route>
+
+      {/* ---------- Fallback ---------- */}
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
