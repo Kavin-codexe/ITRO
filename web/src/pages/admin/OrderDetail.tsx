@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft, FileText, PackageCheck, Upload, CheckCircle2, XCircle,
 } from "lucide-react";
 import { fetchOrder } from "@/lib/queries";
-import { post } from "@/lib/api";
+import { post, uploadFile } from "@/lib/api";
 import { orderLabel, money, dateShort, dateTime } from "@/lib/format";
 import OrderTimeline from "@/components/OrderTimeline";
 import OrderThread from "@/components/OrderThread";
@@ -22,6 +22,8 @@ export default function AdminOrderDetail() {
   const [quotedPrice, setQuotedPrice] = useState("");
   const [slaDays, setSlaDays] = useState("");
   const [reportUrl, setReportUrl] = useState("");
+  const [reportUploading, setReportUploading] = useState(false);
+  const reportFileRef = useRef<HTMLInputElement>(null);
 
   const { data: order, isLoading, isError, error } = useQuery({
     queryKey: ["order", id],
@@ -47,9 +49,19 @@ export default function AdminOrderDetail() {
   });
   const report = useMutation({
     mutationFn: () => post(`/orders/${id}/report`, { reportUrl }),
-    onSuccess: () => { toast.push("success", "Report uploaded."); setModal(null); invalidate(); },
+    onSuccess: () => { toast.push("success", "Report uploaded."); setModal(null); setReportUrl(""); invalidate(); },
     onError: (e) => err(e, "Could not upload report."),
   });
+  async function handleReportFile(files: FileList | null) {
+    if (!files || files.length === 0) return;
+    setReportUploading(true);
+    try {
+      const { url } = await uploadFile(files[0]);
+      setReportUrl(url);
+      toast.push("success", "File uploaded — click Save report to attach it.");
+    } catch (e) { err(e, "Upload failed."); }
+    finally { setReportUploading(false); }
+  }
   const complete = useMutation({
     mutationFn: () => post(`/orders/${id}/complete`),
     onSuccess: () => { toast.push("success", "Order completed."); invalidate(); },
@@ -233,9 +245,25 @@ export default function AdminOrderDetail() {
           </>
         }
       >
-        <Field label="Report URL" hint="Link to the deliverable (PDF, data package, etc.)">
-          <Input value={reportUrl} onChange={(e) => setReportUrl(e.target.value)} placeholder="https://…" />
-        </Field>
+        <div className="space-y-4">
+          {/* Browse & upload from computer */}
+          <div>
+            <input ref={reportFileRef} type="file" className="hidden"
+              onChange={(e) => { handleReportFile(e.target.files); e.target.value = ""; }} />
+            <Button variant="secondary" loading={reportUploading} onClick={() => reportFileRef.current?.click()}>
+              <Upload className="h-4 w-4" /> Browse & upload file…
+            </Button>
+            <p className="mt-1.5 text-xs text-ink-faint">Pick a PDF / data file from your computer — or paste an external link below.</p>
+          </div>
+
+          <Field label="Report URL" hint="Auto-filled after upload, or paste a link to the deliverable.">
+            <Input value={reportUrl} onChange={(e) => setReportUrl(e.target.value)} placeholder="https://…" />
+          </Field>
+
+          <p className="rounded-lg bg-surface-subtle px-3 py-2 text-xs text-ink-muted">
+            This sets the <span className="font-medium text-ink">primary report</span> (one file). To attach several files — raw data, NABL certificate, photos — use <span className="font-medium text-ink">Documents &amp; messages</span> below, which supports multiple uploads.
+          </p>
+        </div>
       </Modal>
 
       {/* Cancel modal */}
