@@ -3,7 +3,7 @@ import { useParams, Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft, Save, Plus, Trash2, CalendarClock, ExternalLink, Wrench, ListChecks,
-  FileText, Download, Loader2, Upload, BadgeCheck,
+  FileText, Download, Loader2, Upload, BadgeCheck, FlaskConical,
 } from "lucide-react";
 import {
   fetchInstrument, fetchFacilities, fetchBookings, fetchServices, asList,
@@ -47,6 +47,9 @@ interface FormState {
   // Capacity & scheduling
   capacityType: CapacityType; concurrency: string; throughputPerDay: string;
   slotMinutes: string; setupMinutes: string; leadTimeDays: string; requiresOperator: boolean;
+  // Sample envelope & timing
+  netTestHours: string;
+  maxLengthMm: string; maxWidthMm: string; maxHeightMm: string; maxWeightKg: string; sampleNotes: string;
 }
 
 // Convert ISO -> value for <input type="datetime-local">
@@ -116,6 +119,12 @@ export default function AdminInstrumentDetail() {
       setupMinutes: String(inst.setupMinutes ?? 0),
       leadTimeDays: String(inst.leadTimeDays ?? 0),
       requiresOperator: inst.requiresOperator ?? false,
+      netTestHours: inst.netTestHours != null ? String(inst.netTestHours) : "",
+      maxLengthMm: inst.maxSampleSpec?.maxLengthMm != null ? String(inst.maxSampleSpec.maxLengthMm) : "",
+      maxWidthMm: inst.maxSampleSpec?.maxWidthMm != null ? String(inst.maxSampleSpec.maxWidthMm) : "",
+      maxHeightMm: inst.maxSampleSpec?.maxHeightMm != null ? String(inst.maxSampleSpec.maxHeightMm) : "",
+      maxWeightKg: inst.maxSampleSpec?.maxWeightKg != null ? String(inst.maxSampleSpec.maxWeightKg) : "",
+      sampleNotes: inst.maxSampleSpec?.notes ?? "",
     });
     setImages(inst.images ?? []);
     setSpecRows(specsToRows(inst.specs));
@@ -158,6 +167,17 @@ export default function AdminInstrumentDetail() {
         setupMinutes: Math.max(0, Number(form.setupMinutes) || 0),
         leadTimeDays: Math.max(0, Number(form.leadTimeDays) || 0),
         requiresOperator: form.requiresOperator,
+        netTestHours: form.netTestHours.trim() === "" ? null : Number(form.netTestHours),
+        maxSampleSpec: (() => {
+          const num = (s: string) => (s.trim() === "" ? undefined : Number(s));
+          const spec: Record<string, unknown> = {};
+          if (num(form.maxLengthMm) != null) spec.maxLengthMm = num(form.maxLengthMm);
+          if (num(form.maxWidthMm) != null) spec.maxWidthMm = num(form.maxWidthMm);
+          if (num(form.maxHeightMm) != null) spec.maxHeightMm = num(form.maxHeightMm);
+          if (num(form.maxWeightKg) != null) spec.maxWeightKg = num(form.maxWeightKg);
+          if (form.sampleNotes.trim()) spec.notes = form.sampleNotes.trim();
+          return Object.keys(spec).length ? spec : null;
+        })(),
       };
       return patch(`/instruments/${id}`, body);
     },
@@ -449,6 +469,30 @@ export default function AdminInstrumentDetail() {
                 </label>
               </div>
               <p className="mt-3 text-xs text-ink-faint">Saved with <span className="font-medium">Save changes</span>.</p>
+            </CardBody>
+          </Card>
+
+          {/* Sample envelope & test timing */}
+          <Card>
+            <CardBody>
+              <h3 className="mb-1 flex items-center gap-2 font-semibold text-ink">
+                <FlaskConical className="h-4 w-4 text-brand-600" /> Sample envelope & test timing
+              </h3>
+              <p className="mb-4 text-sm text-ink-muted">
+                Largest specimen this setup accepts and net test hours per cycle (excluding pre/post-test checks). Shown to buyers.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+                <Field label="Max length (mm)"><Input type="number" min={0} value={form.maxLengthMm} onChange={(e) => setForm({ ...form, maxLengthMm: e.target.value })} /></Field>
+                <Field label="Max width (mm)"><Input type="number" min={0} value={form.maxWidthMm} onChange={(e) => setForm({ ...form, maxWidthMm: e.target.value })} /></Field>
+                <Field label="Max height (mm)"><Input type="number" min={0} value={form.maxHeightMm} onChange={(e) => setForm({ ...form, maxHeightMm: e.target.value })} /></Field>
+                <Field label="Max weight (kg)"><Input type="number" min={0} value={form.maxWeightKg} onChange={(e) => setForm({ ...form, maxWeightKg: e.target.value })} /></Field>
+                <Field label="Net test hours"><Input type="number" min={0} step="0.5" value={form.netTestHours} onChange={(e) => setForm({ ...form, netTestHours: e.target.value })} /></Field>
+              </div>
+              <div className="mt-4">
+                <Field label="Sample-handling notes" hint="Optional">
+                  <Input value={form.sampleNotes} onChange={(e) => setForm({ ...form, sampleNotes: e.target.value })} placeholder="e.g. Fixturing envelope Ø300 mm; irregular shapes on request" />
+                </Field>
+              </div>
             </CardBody>
           </Card>
 

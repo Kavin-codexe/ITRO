@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, Pencil, Trash2, Package } from "lucide-react";
 import { fetchServices, fetchInstruments } from "@/lib/queries";
@@ -37,6 +38,7 @@ const EMPTY: FormState = {
 export default function AdminServices() {
   const qc = useQueryClient();
   const toast = useToast();
+  const nav = useNavigate();
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Service | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY);
@@ -111,7 +113,7 @@ export default function AdminServices() {
   return (
     <div>
       <PageHeader
-        title="Services"
+        title="Testing services"
         subtitle="Your catalog offered on the exchange, with tiered pricing."
         actions={<Button onClick={openCreate}><Plus className="h-4 w-4" /> Add service</Button>}
       />
@@ -148,7 +150,7 @@ export default function AdminServices() {
             <tbody>
               {services.map((s) => (
                 <tr key={s.id} className="hover:bg-surface-subtle">
-                  <td className="td font-medium text-ink">{s.name}</td>
+                  <td className="td font-medium"><button onClick={() => nav(`/admin/services/${s.id}`)} className="text-left text-ink hover:text-brand-700">{s.name}</button></td>
                   <td className="td">{s.category}</td>
                   <td className="td">
                     <Badge tone={s.pricingMode === "FIXED" ? "brand" : "gray"}>
@@ -166,7 +168,7 @@ export default function AdminServices() {
                   </td>
                   <td className="td">
                     <div className="flex justify-end gap-1">
-                      <Button variant="ghost" className="btn-sm" onClick={() => openEdit(s)}><Pencil className="h-4 w-4" /></Button>
+                      <Button variant="ghost" className="btn-sm" onClick={() => nav(`/admin/services/${s.id}`)}><Pencil className="h-4 w-4" /></Button>
                       <Button variant="ghost" className="btn-sm text-danger" onClick={() => setConfirm(s)}><Trash2 className="h-4 w-4" /></Button>
                     </div>
                   </td>

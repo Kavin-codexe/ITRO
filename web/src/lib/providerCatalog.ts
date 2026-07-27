@@ -6,10 +6,21 @@ export interface ProvTest { id: string; slug: string; name: string; category: st
 export interface ProvIndustry { slug: string; title: string; tests: ProvTest[]; }
 export interface ProvService { id: string; name: string; category: string; priceIndustry: number; }
 export interface ProvEnrollment { testId: string; serviceId: string; }
+export interface ProvInstrument { id: string; name: string; category: string; }
 export interface ProviderCatalog {
   industries: ProvIndustry[];
   myServices: ProvService[];
   enrollments: ProvEnrollment[];
+  instruments: ProvInstrument[];
+}
+export interface OfferInput {
+  name?: string;
+  priceIndustry: number;
+  pricingMode: "FIXED" | "QUOTE";
+  turnaroundDays: number;
+  instrumentId?: string | null;
+  rushDays?: number | null;
+  rushSurchargePct?: number | null;
 }
 
 export interface TestRequest {
@@ -36,6 +47,7 @@ export const fetchProviderSetup = () => get<ProviderSetup>("/provider/setup");
 // Provider
 export const fetchProviderCatalog = () => get<ProviderCatalog>("/provider/catalog");
 export const enrollService = (testId: string, serviceId: string) => post(`/provider/tests/${testId}/enroll`, { serviceId });
+export const offerTest = (testId: string, body: OfferInput) => post(`/provider/tests/${testId}/offer`, body);
 export const unenrollService = (testId: string, serviceId: string) => del(`/provider/tests/${testId}/enroll/${serviceId}`);
 export const submitTestRequest = (body: TestRequestInput) => post<TestRequest>("/provider/test-requests", body);
 export const fetchMyTestRequests = () => get<TestRequest[]>("/provider/test-requests");

@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
-import { MapPin, ShieldCheck, Building2, Package, UserCog, ArrowRight, Navigation, Search } from "lucide-react";
+import { MapPin, ShieldCheck, Building2, Package, UserCog, ArrowRight, Navigation, Search, ExternalLink, AlertTriangle } from "lucide-react";
 import { fetchInstitution } from "@/lib/queries";
 import { money } from "@/lib/format";
 import type { Facility, Service, Expert } from "@/lib/types";
@@ -15,6 +15,11 @@ interface ProviderReview {
   id: string; rating: number; comment?: string | null;
   author: string; service: string; date: string; orderCode: string;
 }
+interface AccreditationRecord {
+  id: string; body: string; certNumber?: string | null; scope: string[];
+  issuedAt?: string | null; expiresAt?: string | null; verifyUrl?: string | null;
+  status: "ACTIVE" | "EXPIRING" | "EXPIRED" | "UNKNOWN";
+}
 interface InstitutionDetail {
   id: string; name: string; slug: string; type: string;
   addressLine1?: string; addressLine2?: string; postalCode?: string;
@@ -24,6 +29,7 @@ interface InstitutionDetail {
   facilities?: Facility[]; services?: Service[]; experts?: Expert[];
   rating?: { avg: number; count: number };
   reviews?: { avg: number; count: number; distribution: Record<string, number>; items: ProviderReview[] };
+  accreditationRecords?: AccreditationRecord[];
 }
 
 const RATE_LABEL: Record<string, string> = { HOURLY: "/ hr", DAILY: "/ day", PROJECT: "/ project" };
@@ -72,7 +78,7 @@ export default function InstitutionProfile() {
     : `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent([data.name, ...addressLines].filter(Boolean).join(", "))}`;
 
   const tabs: { key: TabKey; label: string; count: number }[] = [
-    { key: "services", label: "Services", count: services.length },
+    { key: "services", label: "Testing services", count: services.length },
     { key: "experts", label: "Experts & team", count: experts.length },
     { key: "facilities", label: "Facilities", count: facilities.length },
     { key: "reviews", label: "Reviews", count: data.reviews?.count ?? 0 },
@@ -106,7 +112,11 @@ export default function InstitutionProfile() {
                 </a>
               )}
             </div>
-            {data.accreditations?.length > 0 && (
+            {(data.accreditationRecords && data.accreditationRecords.length > 0) ? (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {data.accreditationRecords.map((a) => <AccredChip key={a.id} a={a} />)}
+              </div>
+            ) : data.accreditations?.length > 0 ? (
               <div className="mt-3 flex flex-wrap gap-2">
                 {data.accreditations.map((a) => (
                   <span key={a} className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700">
@@ -114,11 +124,43 @@ export default function InstitutionProfile() {
                   </span>
                 ))}
               </div>
-            )}
+            ) : null}
           </div>
         </div>
         {data.about && <p className="mt-5 whitespace-pre-line text-ink-soft">{data.about}</p>}
       </Card>
+
+      {/* Accreditations & verification — accreditation as the product */}
+      {data.accreditationRecords && data.accreditationRecords.length > 0 && (
+        <Card className="mt-6 p-6 sm:p-8">
+          <h2 className="section-title mb-4 flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-brand-600" /> Accreditations &amp; verification</h2>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {data.accreditationRecords.map((a) => (
+              <div key={a.id} className="rounded-lg border border-surface-border p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-ink">{a.body}</span>
+                  <AccredStatusBadge status={a.status} />
+                </div>
+                {a.certNumber && <p className="mt-0.5 text-xs text-ink-muted">Cert no. {a.certNumber}</p>}
+                {a.scope.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    {a.scope.slice(0, 6).map((s) => <span key={s} className="rounded-md bg-surface-muted px-2 py-0.5 text-[11px] text-ink-muted">{s}</span>)}
+                  </div>
+                )}
+                <div className="mt-2.5 flex items-center justify-between text-xs text-ink-faint">
+                  <span>{a.expiresAt ? `Valid till ${new Date(a.expiresAt).toLocaleDateString()}` : "Validity on file with issuer"}</span>
+                  {a.verifyUrl && (
+                    <a href={a.verifyUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-brand-700 hover:underline">
+                      Verify <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="mt-3 text-xs text-ink-faint">Accreditation status is derived from each certificate's validity. Use “Verify” to confirm with the issuing body.</p>
+        </Card>
+      )}
 
       {/* Tabs */}
       <div className="mt-8 border-b border-surface-border">
@@ -267,4 +309,32 @@ export default function InstitutionProfile() {
       </div>
     </div>
   );
+}
+
+function accredStyle(status: AccreditationRecord["status"]) {
+  switch (status) {
+    case "EXPIRED": return "border-surface-border bg-surface-muted text-ink-soft";
+    case "EXPIRING": return "border-orange-200 bg-orange-50 text-orange-700";
+    default: return "border-brand-100 bg-brand-50 text-brand-700"; // ACTIVE / UNKNOWN
+  }
+}
+
+function AccredChip({ a }: { a: AccreditationRecord }) {
+  const inner = (
+    <span className={clsx("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium", accredStyle(a.status))}>
+      {a.status === "EXPIRED" || a.status === "EXPIRING" ? <AlertTriangle className="h-3.5 w-3.5" /> : <ShieldCheck className="h-3.5 w-3.5" />}
+      {a.body}{a.certNumber ? ` · ${a.certNumber}` : ""}
+      {a.status === "EXPIRING" && <span className="font-semibold">· expiring</span>}
+      {a.status === "EXPIRED" && <span className="font-semibold">· expired</span>}
+      {a.verifyUrl && <ExternalLink className="h-3 w-3 opacity-70" />}
+    </span>
+  );
+  return a.verifyUrl
+    ? <a href={a.verifyUrl} target="_blank" rel="noreferrer" title="Verify certificate with the issuing body">{inner}</a>
+    : inner;
+}
+
+function AccredStatusBadge({ status }: { status: AccreditationRecord["status"] }) {
+  const label = { ACTIVE: "Active", EXPIRING: "Expiring soon", EXPIRED: "Expired", UNKNOWN: "On file" }[status];
+  return <span className={clsx("rounded-full border px-2 py-0.5 text-[11px] font-semibold", accredStyle(status))}>{label}</span>;
 }

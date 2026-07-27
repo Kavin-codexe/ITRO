@@ -5,7 +5,7 @@ import type {
   ServiceDetail, Availability, SimilarService, RecommendedService,
   ReviewsResponse, AiSearchResponse, PublicInstrument, Expert,
   PlatformAnalytics, ProviderRow, ProviderDetail, BuyerRow, BuyerDetail,
-  Order, PlatformFeeConfig, FeeMode,
+  Order, PlatformFeeConfig, FeeMode, AccreditationRecord,
 } from "@/lib/types";
 
 /**
@@ -48,6 +48,26 @@ export const fetchRecommendedServices = (id: string) =>
   get<RecommendedService[]>(`/services/${id}/recommended`);
 export const fetchServiceReviews = (id: string) =>
   get<ReviewsResponse>(`/services/${id}/reviews`);
+
+export interface ServiceInsights {
+  fulfilledTests: { id: string; slug: string; name: string; category: string; samplesRequired: number; sampleRequirements: string | null; sampleDestructive: boolean; sampleReturned: boolean; deliverables: string[]; forms: { name: string; required: boolean }[] }[];
+  orders: { total: number; active: number; completed: number };
+  recentOrders: { id: string; code: string; status: string; amount: number | null; createdAt: string; buyer: { id: string; name: string; orgName: string | null } }[];
+}
+export const fetchServiceInsights = (id: string) => get<ServiceInsights>(`/services/${id}/insights`);
+export const updateService = (id: string, body: Record<string, unknown>) => patch(`/services/${id}`, body);
+
+// ---- Integrations config (platform admin) + payments ----
+export interface IntegrationsConfig {
+  razorpayEnabled: boolean; razorpayKeyId: string; hasRazorpaySecret: boolean;
+  emailEnabled: boolean; smtpHost: string; smtpPort: number; smtpUser: string; emailFrom: string; hasSmtpPass: boolean;
+  whatsappEnabled: boolean; twilioSid: string; twilioFrom: string; hasTwilioToken: boolean;
+}
+export const fetchIntegrations = () => get<IntegrationsConfig>("/platform/integrations");
+export const updateIntegrations = (body: Record<string, unknown>) => patch<{ ok: boolean }>("/platform/integrations", body);
+export const fetchPaymentStatus = () => get<{ razorpay: boolean }>("/payments/status");
+export const createRazorpayOrder = (orderId: string) => post<{ orderId: string; keyId: string; amount: number; currency: string }>("/payments/razorpay/order", { orderId });
+export const verifyRazorpayPayment = (body: { orderId: string; razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => post<{ ok: boolean }>("/payments/razorpay/verify", body);
 
 // v2 - AI exchange search
 export interface AiSearchBody { requirement: string; lat?: number; lng?: number; maxPrice?: number; maxTurnaround?: number; }
@@ -116,12 +136,51 @@ export const payOrder = (id: string, body?: { method?: string; reference?: strin
 
 // Cart (buyer server-side draft Order)
 export const fetchCart = () => get<Order>("/cart");
-export const addToCart = (body: { serviceId: string; quantity?: number; sampleDetails?: string; requirements?: string }) =>
+export const addToCart = (body: { serviceId: string; quantity?: number; expedited?: boolean; sampleDetails?: string; requirements?: string }) =>
   post<Order>("/cart/items", body);
 export const updateCartItem = (lineId: string, quantity: number) =>
   patch<Order>(`/cart/items/${lineId}`, { quantity });
 export const removeCartItem = (lineId: string) => del<Order>(`/cart/items/${lineId}`);
-export const checkoutCart = () => post<Order>("/cart/checkout", {});
+
+export interface SampleDeclaration { label: string; description?: string; quantity?: number; condition?: string }
+export interface CartRequirements {
+  totalSamples: number;
+  items: {
+    lineId: string; service: string; provider: string;
+    samplesRequired: number; sampleSpec: string | null;
+    destructive: boolean; returned: boolean; deliverables: string[];
+  }[];
+}
+export const fetchCartRequirements = () => get<CartRequirements>("/cart/requirements");
+
+// Unified discovery search across tests, packages, labs, experts and standards.
+export interface SearchResults {
+  q: string;
+  tests: { id: string; slug: string; name: string; category: string; standardCodes: string[]; industrySlug: string }[];
+  packages: { id: string; slug: string; name: string; summary: string | null }[];
+  labs: { id: string; slug: string; name: string; city?: string | null; state?: string | null; accreditations: string[]; rating: { avg: number; count: number } }[];
+  experts: { id: string; name: string; title: string; provider: string }[];
+  standards: string[];
+}
+export const searchAll = (q: string) => get<SearchResults>(`/search?q=${encodeURIComponent(q)}`);
+
+export interface CatalogHighlights {
+  tests: { id: string; slug: string; name: string; category: string; standardCodes: string[]; industrySlug: string; industryTitle: string; providerCount: number }[];
+  standards: string[];
+}
+export const fetchCatalogHighlights = () => get<CatalogHighlights>("/catalog/highlights");
+
+// Accreditation records (scope-verified) — lab admin / platform management
+export interface AccreditationInput {
+  body: string; certNumber?: string | null; scope?: string[];
+  issuedAt?: string | null; expiresAt?: string | null; verifyUrl?: string | null;
+}
+export const fetchLabAccreditations = (institutionId: string) => get<AccreditationRecord[]>(`/institutions/${institutionId}/accreditations`);
+export const createAccreditation = (institutionId: string, body: AccreditationInput) => post<AccreditationRecord>(`/institutions/${institutionId}/accreditations`, body);
+export const updateAccreditation = (accId: string, body: Partial<AccreditationInput>) => patch<AccreditationRecord>(`/institutions/accreditations/${accId}`, body);
+export const deleteAccreditation = (accId: string) => del<{ ok: boolean }>(`/institutions/accreditations/${accId}`);
+export const checkoutCart = (body?: { samples?: SampleDeclaration[]; shippingNote?: string }) =>
+  post<Order>("/cart/checkout", body ?? {});
 
 // Platform fee config (super-admin)
 export const fetchFeeConfig = () => get<PlatformFeeConfig>("/platform/fee-config");

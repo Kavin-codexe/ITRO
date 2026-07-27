@@ -4,13 +4,13 @@ import {
 } from "recharts";
 import { statusTone } from "@/lib/format";
 
-const BRAND = "#4f46e5";
+const BRAND = "#0d9488"; // teal
 const GRID = "#e2e8f0";
 const AXIS = "#94a3b8";
 
 const TONE_COLOR: Record<string, string> = {
-  gray: "#94a3b8", brand: "#6366f1", success: "#16a34a",
-  warning: "#d97706", danger: "#dc2626", info: "#0891b2",
+  gray: "#94a3b8", brand: "#0d9488", success: "#0d9488",
+  warning: "#f59e0b", danger: "#f97316", info: "#06b6d4",
 };
 
 const axisProps = {
@@ -64,7 +64,7 @@ export function StatusBarChart({ data }: { data: { status: string; count: number
   );
 }
 
-const DONUT = ["#4f46e5", "#6366f1", "#818cf8", "#a5b4fc", "#0891b2", "#16a34a", "#d97706", "#dc2626"];
+const DONUT = ["#0d9488", "#14b8a6", "#2dd4bf", "#5eead4", "#f97316", "#06b6d4", "#0f766e", "#64748b"];
 
 export function StatusDonut({ data }: { data: { status: string; count: number }[] }) {
   return (

@@ -12,11 +12,13 @@ import { Button, useToast } from "@/components/ui";
  * Safe to render inside a <Link> - it stops click propagation.
  */
 export default function AddToOrderButton({
-  service, className, variant = "primary",
+  service, className, variant = "primary", expedited, label,
 }: {
   service: Pick<Service, "id" | "pricingMode">;
   className?: string;
   variant?: "primary" | "secondary";
+  expedited?: boolean;
+  label?: string;
 }) {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -25,7 +27,7 @@ export default function AddToOrderButton({
   const isFixed = service.pricingMode === "FIXED";
 
   const add = useMutation({
-    mutationFn: () => addToCart({ serviceId: service.id }),
+    mutationFn: () => addToCart({ serviceId: service.id, expedited }),
     onSuccess: () => {
       toast.push("success", isFixed ? "Added to your order." : "Added as a quote line.");
       qc.invalidateQueries({ queryKey: ["cart"] });
@@ -55,7 +57,7 @@ export default function AddToOrderButton({
       onClick={onClick}
     >
       {isFixed ? <Plus className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
-      {isFixed ? "Add to order" : "Add quote line"}
+      {label ?? (isFixed ? "Add to order" : "Add quote line")}
     </Button>
   );
 }

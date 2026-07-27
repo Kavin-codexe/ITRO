@@ -135,6 +135,23 @@ model Institution {
   invoices     Invoice[]
   experts      Expert[]
   testRequests TestRequest[]
+  accreditationRecords Accreditation[]
+}
+
+// A lab's accreditation as first-class, scope-verified data (not just a badge string).
+// Powers scope filtering, expiry monitoring and live certificate verification.
+model Accreditation {
+  id            String       @id @default(cuid())
+  institutionId String
+  institution   Institution  @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  body          String       // e.g. "NABL", "ISO/IEC 17025", "A2LA", "BIS"
+  certNumber    String?      // certificate / accreditation number
+  scope         String[]     @default([])  // disciplines / test categories covered
+  issuedAt      DateTime?
+  expiresAt     DateTime?    // drives ACTIVE / EXPIRING / EXPIRED status
+  verifyUrl     String?      // link to the issuing body's public verification page
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
 }
 
 model User {
@@ -219,6 +236,8 @@ model Instrument {
   industries      String[]         @default([]) // applicable industries
   hourlyRate      Float            @default(0)
   trainingRequired Boolean         @default(true)
+  maxSampleSpec   Json?            // sample envelope the setup accepts: { maxLengthMm, maxWidthMm, maxHeightMm, maxWeightKg, notes }
+  netTestHours    Float?           // net test hours per cycle, excluding pre/post-test check processes
   lastCalibratedAt DateTime?
   nextCalibrationAt DateTime?
   uptimePct       Float?
@@ -349,6 +368,8 @@ model Service {
   images         String[] @default([]) // photo gallery
   deliverable    String?          // what the buyer receives
   turnaroundDays Int      @default(7)
+  rushDays       Int?              // expedited turnaround (must be < turnaroundDays)
+  rushSurchargePct Float?          // % surcharge on price for expedited (e.g. 40 = +40%)
   priceInternal  Float    @default(0)
   priceAcademic  Float    @default(0)
   priceIndustry  Float    @default(0)
@@ -378,10 +399,25 @@ model Order {
   taxAmount   Float    @default(0)
   total       Float    @default(0)
   currency    String   @default("INR")
+  shippingNote String?                    // buyer's shipping / handling instructions for samples
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  lines ServiceOrder[]
+  lines   ServiceOrder[]
+  samples OrderSample[]
+}
+
+// A physical sample/specimen the buyer supplies for an order (declared at checkout).
+model OrderSample {
+  id          String   @id @default(cuid())
+  orderId     String
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  label       String                       // e.g. "Coupon A", "Battery cell #3"
+  description String?
+  quantity    Int      @default(1)
+  condition   String?                      // as-received condition / prep notes
+  status      String   @default("AWAITING_SHIPMENT") // AWAITING_SHIPMENT | RECEIVED | IN_TESTING | RETURNED | CONSUMED
+  createdAt   DateTime @default(now())
 }
 
 model ServiceOrder {
@@ -399,6 +435,7 @@ model ServiceOrder {
   tier           PricingTier @default(INDUSTRY)
   sampleDetails  String?
   quantity       Int         @default(1)
+  expedited      Boolean     @default(false)   // buyer chose the expedited turnaround tier
   requirements   String?
   quotedPrice    Float?
   slaDays        Int?
@@ -526,6 +563,26 @@ model PlatformSetting {
   id        String   @id @default("global")
   feeMode   String   @default("MARKUP_PERCENT") // MARKUP_PERCENT | FIXED_FEE | SETTLEMENT_DEDUCTION
   feeValue  Float    @default(0)
+
+  // ---- Payment gateway (Razorpay) ----
+  razorpayEnabled   Boolean @default(false)
+  razorpayKeyId     String?
+  razorpayKeySecret String?
+
+  // ---- Email notifications (SMTP) ----
+  emailEnabled Boolean @default(false)
+  smtpHost     String?
+  smtpPort     Int?
+  smtpUser     String?
+  smtpPass     String?
+  emailFrom    String?
+
+  // ---- WhatsApp notifications (Twilio) ----
+  whatsappEnabled Boolean @default(false)
+  twilioSid       String?
+  twilioToken     String?
+  twilioFrom      String?   // e.g. whatsapp:+14155238886
+
   updatedAt DateTime @updatedAt
 }
 
@@ -573,6 +630,7 @@ model TestDefinition {
   name               String
   category           String            // maps to Service/Instrument category for provider matching
   summary            String?
+  purpose            String?           // why this test is done / what it proves
   description        String?
   standardCodes      String[] @default([])
   sampleRequirements String?           // human spec: dimensions/condition/prep
@@ -580,6 +638,9 @@ model TestDefinition {
   sampleDestructive  Boolean  @default(false) // sample is consumed/destroyed during test
   sampleReturned     Boolean  @default(false) // sample returned to buyer after test
   deliverables       String[] @default([])   // e.g. "Test report (PDF)", "Raw data", "NABL certificate"
+  conformanceRows    Json     @default("[]")  // structured conformance: [{ standard, clause, testNo, condition, severity }]
+  fixturesRequired   String[] @default([])   // test jigs / pre-post-exposure rigs / prerequisites for conduct
+  severityNotes      String?                  // broad details of test conformance severities
   turnaroundDays     Int      @default(7)
   accreditation      String?           // accreditation a provider must hold to qualify (hard filter)
   order              Int      @default(0)

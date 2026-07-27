@@ -4,22 +4,23 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Enterprise design tokens — pure blue #0000FF, white + blue palette.
+        // Enterprise design tokens — TEAL primary, with ORANGE as the CTA accent.
         brand: {
-          50: "#ececff",
-          100: "#d5d6ff",
-          200: "#b0b3ff",
-          300: "#8385ff",
-          400: "#4d4dff",
-          500: "#1f1fff",
-          600: "#0000ff",
-          700: "#0000d6",
-          800: "#0000a8",
-          900: "#000086",
-          950: "#00005c",
+          50: "#f0fdfa",
+          100: "#ccfbf1",
+          200: "#99f6e4",
+          300: "#5eead4",
+          400: "#2dd4bf",
+          500: "#14b8a6",
+          600: "#0d9488",
+          700: "#0f766e",
+          800: "#115e59",
+          900: "#134e4a",
+          950: "#042f2e",
         },
-        // Logo accent colours — the ONLY non-blue hues used anywhere on the site.
+        // Accent hues. `orange` is the primary CTA/highlight; cyan supports the teal.
         accent: {
+          orange: "#F97316",
           cyan: "#06B6D4",
           violet: "#7C3AED",
           amber: "#F59E0B",
@@ -36,11 +37,11 @@ export default {
           muted: "#f1f5f9",
           border: "#e2e8f0",
         },
-        // White + blue only: success/info are blue; warning/danger are neutral slate (no green/amber/red).
-        success: { DEFAULT: "#0000ff", soft: "#ececff" },
+        // Teal-forward status colours; warning/danger stay neutral slate.
+        success: { DEFAULT: "#0d9488", soft: "#f0fdfa" },
         warning: { DEFAULT: "#475569", soft: "#f1f5f9" },
         danger: { DEFAULT: "#334155", soft: "#e2e8f0" },
-        info: { DEFAULT: "#0000ff", soft: "#ececff" },
+        info: { DEFAULT: "#0d9488", soft: "#f0fdfa" },
       },
       fontFamily: {
         sans: ["Inter", "system-ui", "-apple-system", "Segoe UI", "Roboto", "sans-serif"],

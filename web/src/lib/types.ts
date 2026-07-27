@@ -24,6 +24,11 @@ export interface User {
   institution?: Institution | null; isActive: boolean;
 }
 
+export interface AccreditationRecord {
+  id: string; body: string; certNumber?: string | null; scope: string[];
+  issuedAt?: string | null; expiresAt?: string | null; verifyUrl?: string | null;
+  status: "ACTIVE" | "EXPIRING" | "EXPIRED" | "UNKNOWN";
+}
 export interface Institution {
   id: string; name: string; slug: string; type: string;
   addressLine1?: string; addressLine2?: string; postalCode?: string;
@@ -32,6 +37,8 @@ export interface Institution {
   accreditations: string[]; isPublished: boolean; onExchange: boolean;
   latitude?: number; longitude?: number; createdAt?: string; updatedAt?: string;
   feeMode?: FeeMode | null; feeValue?: number | null;
+  rating?: { avg: number; count: number };
+  accreditationRecords?: AccreditationRecord[];
   _count?: { services?: number; facilities?: number };
 }
 
@@ -64,6 +71,10 @@ export interface Certification {
   validFrom: string; validUntil: string; documentUrl: string;
 }
 
+export interface SampleEnvelope {
+  maxLengthMm?: number; maxWidthMm?: number; maxHeightMm?: number; maxWeightKg?: number; notes?: string;
+}
+
 export interface Instrument {
   id: string; facilityId: string; name: string; category: string;
   make?: string; model?: string; specs?: Record<string, unknown>;
@@ -72,6 +83,7 @@ export interface Instrument {
   accreditation?: string; certifications?: Certification[]; industries?: string[];
   documents?: InstrumentDocument[];
   hourlyRate: number; trainingRequired: boolean;
+  maxSampleSpec?: SampleEnvelope | null; netTestHours?: number | null;
   lastCalibratedAt?: string; nextCalibrationAt?: string;
   facility?: Facility;
   // Capacity & scheduling
@@ -122,6 +134,7 @@ export interface Service {
   id: string; institutionId: string; instrumentId?: string;
   name: string; category: string; description?: string; images?: string[]; deliverable?: string;
   turnaroundDays: number; priceInternal: number; priceAcademic: number; priceIndustry: number;
+  rushDays?: number | null; rushSurchargePct?: number | null; expeditedPrice?: number | null;
   pricingMethod?: PricingMethod; unitLabel?: string | null; setupFee?: number; minCharge?: number;
   accreditation?: string; isActive: boolean;
   pricingMode?: PricingMode; buyerPrice?: number;
@@ -139,6 +152,7 @@ export interface PublicInstrument {
   certifications?: Certification[];
   documents?: InstrumentDocument[];
   hourlyRate: number; trainingRequired: boolean;
+  maxSampleSpec?: SampleEnvelope | null; netTestHours?: number | null;
   lastCalibratedAt?: string; nextCalibrationAt?: string; calibrationDueSoon: boolean;
   uptimePct?: number;
   reviews?: {
@@ -156,6 +170,7 @@ export interface PublicInstrument {
     turnaroundDays: number; priceAcademic: number; priceIndustry: number; accreditation?: string;
     pricingMethod?: PricingMethod; unitLabel?: string | null; setupFee?: number; minCharge?: number;
   }[];
+  performableTests?: { id: string; slug: string; name: string; category: string; accreditation?: string | null }[];
 }
 
 export interface InstrumentRateCard {
@@ -197,12 +212,18 @@ export interface ServiceOrder {
 }
 
 /** Parent aggregator order (basket) grouping ServiceOrder lines across providers. */
+export interface OrderSample {
+  id: string; label: string; description?: string | null;
+  quantity: number; condition?: string | null; status: string; createdAt: string;
+}
 export interface Order {
   id: string; code: string; buyerId: string;
   status: string; // OPEN | PLACED
   subtotal: number; platformFee: number; taxAmount: number; total: number; currency: string;
+  shippingNote?: string | null;
   createdAt: string; updatedAt: string;
   lines: ServiceOrder[];
+  samples?: OrderSample[];
 }
 
 export interface Invoice {

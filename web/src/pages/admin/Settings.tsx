@@ -9,6 +9,7 @@ import {
   EmptyState, useToast,
 } from "@/components/ui";
 import MapPicker from "@/components/MapPicker";
+import AccreditationManager from "@/components/AccreditationManager";
 
 interface FormState {
   name: string; about: string; logoUrl: string; themeColor: string;
@@ -249,9 +250,12 @@ export default function AdminSettings() {
 
         <Card className="lg:col-span-2">
           <CardBody className="space-y-4">
-            <h2 className="section-title">Accreditations</h2>
+            <div>
+              <h2 className="section-title">Accreditation tags</h2>
+              <p className="text-sm text-ink-muted">Quick badges shown on your profile. For scope, validity &amp; verification, use the certificates section below.</p>
+            </div>
             <div className="flex flex-wrap gap-2">
-              {accreditations.length === 0 && <p className="text-sm text-ink-muted">No accreditations added yet.</p>}
+              {accreditations.length === 0 && <p className="text-sm text-ink-muted">No accreditation tags added yet.</p>}
               {accreditations.map((a) => (
                 <span key={a} className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-3 py-1 text-sm font-medium text-success">
                   {a}
@@ -271,6 +275,16 @@ export default function AdminSettings() {
               />
               <Button variant="secondary" onClick={addAcc}>Add</Button>
             </div>
+          </CardBody>
+        </Card>
+
+        <Card className="lg:col-span-2">
+          <CardBody className="space-y-4">
+            <div>
+              <h2 className="section-title">Accreditation certificates</h2>
+              <p className="text-sm text-ink-muted">Scope-verified accreditations buyers can see and verify. Status (active / expiring / expired) is derived from the validity date.</p>
+            </div>
+            {inst && <AccreditationManager institutionId={inst.id} />}
           </CardBody>
         </Card>
       </div>

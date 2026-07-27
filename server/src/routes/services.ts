@@ -220,6 +220,32 @@ servicesRouter.get("/:id/reviews", async (req, res) => {
   res.json({ avg, count, distribution, items });
 });
 
+// GET /services/:id/insights — lab-facing: fulfilled catalog tests + demand
+servicesRouter.get("/:id/insights", requireAuth, requireRole("INSTITUTION_ADMIN", "LAB_MANAGER"), async (req, res) => {
+  const u = currentUser(req);
+  const svc = await prisma.service.findUnique({ where: { id: req.params.id }, select: { institutionId: true } });
+  if (!svc) throw new AppError(404, "Service not found");
+  if (u.role !== "SUPER_ADMIN" && svc.institutionId !== u.institutionId) throw new AppError(403, "Not your service");
+
+  const [links, byStatus, recent] = await Promise.all([
+    prisma.testProvider.findMany({
+      where: { serviceId: req.params.id },
+      include: { test: { select: { id: true, slug: true, name: true, category: true, samplesRequired: true, sampleRequirements: true, sampleDestructive: true, sampleReturned: true, deliverables: true, forms: { select: { name: true, required: true } } } } },
+    }),
+    prisma.serviceOrder.groupBy({ by: ["status"], where: { serviceId: req.params.id }, _count: { _all: true } }),
+    prisma.serviceOrder.findMany({ where: { serviceId: req.params.id }, orderBy: { createdAt: "desc" }, take: 8, select: { id: true, code: true, status: true, buyerAmount: true, quotedPrice: true, createdAt: true, buyer: { select: { id: true, name: true, orgName: true } } } }),
+  ]);
+  let total = 0, completed = 0, active = 0;
+  const idle = ["DRAFT", "CANCELLED", "QUOTE_REJECTED"];
+  for (const g of byStatus) { total += g._count._all; if (g.status === "COMPLETED") completed += g._count._all; else if (!idle.includes(g.status)) active += g._count._all; }
+
+  res.json({
+    fulfilledTests: links.map((l) => l.test),
+    orders: { total, active, completed },
+    recentOrders: recent.map((o) => ({ id: o.id, code: o.code, status: o.status, amount: o.buyerAmount ?? o.quotedPrice, createdAt: o.createdAt, buyer: o.buyer })),
+  });
+});
+
 // GET /services/:id — public, enriched service detail
 servicesRouter.get("/:id", async (req, res) => {
   const service = await prisma.service.findUnique({
@@ -305,6 +331,8 @@ servicesRouter.get("/:id", async (req, res) => {
     images: service.images,
     deliverable: service.deliverable,
     turnaroundDays: service.turnaroundDays,
+    rushDays: service.rushDays,
+    rushSurchargePct: service.rushSurchargePct,
     priceInternal: service.priceInternal,
     priceAcademic: service.priceAcademic,
     priceIndustry: service.priceIndustry,
@@ -315,6 +343,9 @@ servicesRouter.get("/:id", async (req, res) => {
     accreditation: service.accreditation,
     pricingMode: service.pricingMode,
     buyerPrice,
+    expeditedPrice: service.rushSurchargePct != null && buyerPrice != null
+      ? Math.round(buyerPrice * (1 + service.rushSurchargePct / 100))
+      : null,
     isActive: service.isActive,
     createdAt: service.createdAt,
     updatedAt: service.updatedAt,
@@ -334,6 +365,8 @@ const createSchema = z.object({
   images: z.array(z.string()).optional(),
   deliverable: z.string().optional(),
   turnaroundDays: z.number().int().positive().optional(),
+  rushDays: z.number().int().positive().nullable().optional(),
+  rushSurchargePct: z.number().min(0).max(500).nullable().optional(),
   priceInternal: z.number().nonnegative(),
   priceAcademic: z.number().nonnegative(),
   priceIndustry: z.number().nonnegative(),

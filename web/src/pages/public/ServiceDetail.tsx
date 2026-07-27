@@ -4,7 +4,7 @@ import { useState } from "react";
 import {
   ArrowLeft, ShieldCheck, Clock, Building2, MapPin, FileText, Wrench,
   Activity, CalendarCheck, GaugeCircle, CheckCircle2, AlertTriangle, Cpu,
-  BadgeCheck, TrendingUp, Sparkles, ArrowRight, ListChecks, ExternalLink,
+  BadgeCheck, TrendingUp, Sparkles, ArrowRight, ListChecks, ExternalLink, Zap,
 } from "lucide-react";
 import clsx from "clsx";
 import {
@@ -30,6 +30,8 @@ export default function ServiceDetail() {
     queryFn: () => fetchService(id!),
     enabled: !!id,
   });
+  // Must be declared before any early return — hooks can't run conditionally.
+  const [expedited, setExpedited] = useState(false);
 
   if (isLoading) return <div className="mx-auto max-w-6xl px-4 py-10"><LoadingBlock /></div>;
   if (isError || !service)
@@ -54,6 +56,7 @@ export default function ServiceDetail() {
   const unit = service.unitLabel ?? "";
   const isFixed = service.pricingMode === "FIXED";
   const sidebarPrice = service.buyerPrice ?? service.priceIndustry;
+  const hasRush = isFixed && service.rushDays != null && service.expeditedPrice != null;
 
   function onRequestQuote() {
     if (!user) navigate("/login", { state: { from: `/app/request/${service!.id}` } });
@@ -239,7 +242,7 @@ export default function ServiceDetail() {
               </span>
             </div>
             <p className="mt-0.5 text-3xl font-bold text-ink">
-              {money(isFixed ? sidebarPrice : service.priceIndustry, org?.currency)}
+              {money(isFixed ? (expedited && service.expeditedPrice != null ? service.expeditedPrice : sidebarPrice) : service.priceIndustry, org?.currency)}
               {unit && <span className="ml-1 text-sm font-normal text-ink-muted">{unit}</span>}
             </p>
             <div className="mt-4 space-y-2 border-t border-surface-border pt-4 text-sm">
@@ -266,9 +269,28 @@ export default function ServiceDetail() {
                 </div>
               )}
             </div>
+            {hasRush && (
+              <div className="mt-4">
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-faint">Turnaround</p>
+                <div className="space-y-2">
+                  <button onClick={() => setExpedited(false)}
+                    className={clsx("flex w-full items-center justify-between rounded-lg border px-3 py-2.5 text-sm transition",
+                      !expedited ? "border-brand-400 bg-brand-50" : "border-surface-border hover:border-brand-300")}>
+                    <span className="inline-flex items-center gap-2 font-medium text-ink"><Clock className="h-4 w-4 text-ink-muted" /> Standard · {service.turnaroundDays} days</span>
+                    <span className="font-semibold text-ink">{money(sidebarPrice, org?.currency)}</span>
+                  </button>
+                  <button onClick={() => setExpedited(true)}
+                    className={clsx("flex w-full items-center justify-between rounded-lg border px-3 py-2.5 text-sm transition",
+                      expedited ? "border-orange-400 bg-orange-50" : "border-surface-border hover:border-orange-300")}>
+                    <span className="inline-flex items-center gap-2 font-medium text-ink"><Zap className="h-4 w-4 text-orange-500" /> Expedited · {service.rushDays} days</span>
+                    <span className="font-semibold text-ink">{money(service.expeditedPrice, org?.currency)}</span>
+                  </button>
+                </div>
+              </div>
+            )}
             {isFixed ? (
               <div className="mt-5 space-y-2">
-                <AddToOrderButton service={service} className="w-full" />
+                <AddToOrderButton service={service} className="w-full" expedited={expedited} label={expedited ? "Add expedited to order" : undefined} />
                 <Button variant="secondary" className="w-full" onClick={onRequestQuote}>Request a quote</Button>
               </div>
             ) : (

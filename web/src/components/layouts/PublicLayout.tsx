@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, NavLink, Outlet } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import clsx from "clsx";
 import { Menu, X, ChevronDown, Mail, Building2, LifeBuoy, Boxes, UserCog, ShoppingBag, ShoppingCart, Package } from "lucide-react";
 import { useConfig } from "@/lib/useConfig";
@@ -8,15 +8,16 @@ import { useQuery } from "@tanstack/react-query";
 import { INDUSTRIES } from "@/lib/taxonomy";
 import { fetchTechnologies } from "@/lib/catalog";
 import { fetchCart } from "@/lib/queries";
-import { iconFor } from "@/lib/industryIcons";
 import { Logo } from "@/components/Logo";
+import GlobalSearch from "@/components/GlobalSearch";
 
 export default function PublicLayout() {
   const { config } = useConfig();
   const { user } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [menu, setMenu] = useState<"tech" | "ind" | "catalog" | "contact" | "signup" | null>(null);
+  const [menu, setMenu] = useState<"browse" | "ind" | "signup" | null>(null);
   const [mobileSection, setMobileSection] = useState<"tech" | "ind" | null>(null);
+  const isHome = useLocation().pathname === "/";
   const navTrigger = (active: boolean) => clsx(
     "flex items-center gap-1 rounded-lg px-3 py-2 text-[15px] font-semibold transition",
     active ? "text-brand-600" : "text-ink hover:text-brand-600"
@@ -38,40 +39,41 @@ export default function PublicLayout() {
   return (
     <div className="flex min-h-full flex-col">
       <header className="sticky top-0 z-40 border-b border-surface-border bg-white/90 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:px-6 lg:px-8">
           {/* Brand */}
-          <Link to="/" className="flex items-center">
+          <Link to="/" className="flex shrink-0 items-center">
             <Logo height={42} />
           </Link>
 
+          {/* Prominent search — shown on every page except home (the hero has its own) */}
+          <div className="hidden flex-1 lg:block">
+            {!isHome && <div className="max-w-md"><GlobalSearch variant="header" /></div>}
+          </div>
+
           {/* Desktop nav */}
-          <nav className="hidden items-center gap-1 md:flex" onMouseLeave={() => setMenu(null)}>
-            {/* Technologies */}
-            <div className="relative" onMouseEnter={() => setMenu("tech")}>
-              <button className={navTrigger(menu === "tech")}>
-                Technologies <ChevronDown className={clsx("h-4 w-4 transition", menu === "tech" && "rotate-180")} />
+          <nav className="ml-auto hidden items-center gap-1 md:flex" onMouseLeave={() => setMenu(null)}>
+            {/* Browse (Catalog + Technologies consolidated) */}
+            <div className="relative" onMouseEnter={() => setMenu("browse")}>
+              <button className={navTrigger(menu === "browse")}>
+                Browse <ChevronDown className={clsx("h-4 w-4 transition", menu === "browse" && "rotate-180")} />
               </button>
-              {menu === "tech" && (
-                <div className="absolute left-0 top-full w-[560px] pt-2">
-                  <div className="card p-3 shadow-pop animate-fade-in">
-                    <div className="grid grid-cols-2 gap-1">
-                      {techs.map((t) => {
-                        const TIcon = iconFor(t.icon);
-                        return (
-                          <Link key={t.slug} to={techHref(t.slug)} onClick={() => setMenu(null)}
-                            className="flex items-start gap-3 rounded-lg p-3 hover:bg-surface-muted transition">
-                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600"><TIcon className="h-5 w-5" /></span>
-                            <span>
-                              <span className="block text-sm font-semibold text-ink">{t.title}</span>
-                              <span className="block text-xs text-ink-muted">{t.blurb}</span>
-                            </span>
-                          </Link>
-                        );
-                      })}
+              {menu === "browse" && (
+                <div className="absolute left-0 top-full w-[600px] pt-2">
+                  <div className="card grid grid-cols-2 gap-3 p-3 shadow-pop animate-fade-in">
+                    <div>
+                      <p className="px-3 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wider text-ink-faint">Catalog</p>
+                      <BrowseLink to="/exchange" icon={<Boxes className="h-5 w-5" />} title="Tests & Services" sub="Instruments, testing & analysis" onClick={() => setMenu(null)} />
+                      <BrowseLink to="/packages" icon={<Package className="h-5 w-5" />} title="Certification Packages" sub="Bundled test programs, priced live" onClick={() => setMenu(null)} />
+                      <BrowseLink to="/experts" icon={<UserCog className="h-5 w-5" />} title="Experts & Resources" sub="Specialist manpower" onClick={() => setMenu(null)} />
                     </div>
-                    <Link to="/exchange" onClick={() => setMenu(null)} className="mt-1 block rounded-lg bg-surface-subtle px-3 py-2.5 text-center text-sm font-semibold text-brand-700 hover:bg-brand-50">
-                      Browse all services →
-                    </Link>
+                    <div>
+                      <p className="px-3 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wider text-ink-faint">Technologies</p>
+                      <div className="max-h-64 overflow-auto">
+                        {techs.map((t) => (
+                          <Link key={t.slug} to={techHref(t.slug)} onClick={() => setMenu(null)} className="block rounded-lg px-3 py-2 text-sm text-ink-soft hover:bg-surface-muted">{t.title}</Link>
+                        ))}
+                      </div>
+                    </div>
                   </div>
                 </div>
               )}
@@ -102,59 +104,10 @@ export default function PublicLayout() {
               )}
             </div>
 
-            {/* Catalog (Services + Experts merged) */}
-            <div className="relative" onMouseEnter={() => setMenu("catalog")}>
-              <button className={navTrigger(menu === "catalog")}>
-                Catalog <ChevronDown className={clsx("h-4 w-4 transition", menu === "catalog" && "rotate-180")} />
-              </button>
-              {menu === "catalog" && (
-                <div className="absolute left-0 top-full w-80 pt-2">
-                  <div className="card p-2 shadow-pop animate-fade-in">
-                    <Link to="/exchange" onClick={() => setMenu(null)} className="flex items-start gap-3 rounded-lg p-3 hover:bg-surface-muted transition">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600"><Boxes className="h-5 w-5" /></span>
-                      <span><span className="block text-sm font-semibold text-ink">Services &amp; Testing</span><span className="block text-xs text-ink-muted">Instruments, testing &amp; analysis services</span></span>
-                    </Link>
-                    <Link to="/packages" onClick={() => setMenu(null)} className="flex items-start gap-3 rounded-lg p-3 hover:bg-surface-muted transition">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600"><Package className="h-5 w-5" /></span>
-                      <span><span className="block text-sm font-semibold text-ink">Certification Packages</span><span className="block text-xs text-ink-muted">Bundled test programs, routed &amp; priced live</span></span>
-                    </Link>
-                    <Link to="/experts" onClick={() => setMenu(null)} className="flex items-start gap-3 rounded-lg p-3 hover:bg-surface-muted transition">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600"><UserCog className="h-5 w-5" /></span>
-                      <span><span className="block text-sm font-semibold text-ink">Skilled Resources</span><span className="block text-xs text-ink-muted">Experts &amp; specialist manpower</span></span>
-                    </Link>
-                  </div>
-                </div>
-              )}
-            </div>
             <NavLink to="/providers" onMouseEnter={() => setMenu(null)} className={({ isActive }) =>
               clsx("rounded-lg px-3 py-2 text-[15px] font-semibold transition", isActive ? "text-brand-600" : "text-ink hover:text-brand-600")}>
-              Providers
+              Labs
             </NavLink>
-
-            {/* Contact Us */}
-            <div className="relative" onMouseEnter={() => setMenu("contact")}>
-              <button className={navTrigger(menu === "contact")}>
-                Contact Us <ChevronDown className={clsx("h-4 w-4 transition", menu === "contact" && "rotate-180")} />
-              </button>
-              {menu === "contact" && (
-                <div className="absolute right-0 top-full w-72 pt-2">
-                  <div className="card p-2 shadow-pop animate-fade-in">
-                    <a href="mailto:hello@rix.exchange" className="flex items-start gap-3 rounded-lg p-3 hover:bg-surface-muted transition">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600"><Mail className="h-5 w-5" /></span>
-                      <span><span className="block text-sm font-semibold text-ink">Email our team</span><span className="block text-xs text-ink-muted">Sales, support & partnerships</span></span>
-                    </a>
-                    <Link to="/register-provider" onClick={() => setMenu(null)} className="flex items-start gap-3 rounded-lg p-3 hover:bg-surface-muted transition">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600"><Building2 className="h-5 w-5" /></span>
-                      <span><span className="block text-sm font-semibold text-ink">List your facility</span><span className="block text-xs text-ink-muted">Onboard your lab to the exchange</span></span>
-                    </Link>
-                    <Link to="/exchange" onClick={() => setMenu(null)} className="flex items-start gap-3 rounded-lg p-3 hover:bg-surface-muted transition">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600"><LifeBuoy className="h-5 w-5" /></span>
-                      <span><span className="block text-sm font-semibold text-ink">Talk to an expert</span><span className="block text-xs text-ink-muted">Get help scoping your requirement</span></span>
-                    </Link>
-                  </div>
-                </div>
-              )}
-            </div>
 
             <div className="mx-2 h-5 w-px bg-surface-border" />
             {user ? (
@@ -202,6 +155,7 @@ export default function PublicLayout() {
         {/* Mobile menu */}
         {mobileOpen && (
           <div className="border-t border-surface-border bg-white px-4 py-3 md:hidden">
+            <div className="mb-3"><GlobalSearch variant="header" /></div>
             <MobileSection title="Technologies" open={mobileSection === "tech"} onToggle={() => setMobileSection((s) => s === "tech" ? null : "tech")}>
               {techs.map((t) => (
                 <Link key={t.slug} to={techHref(t.slug)} onClick={() => setMobileOpen(false)} className="block rounded-lg px-3 py-2 text-sm text-ink-soft hover:bg-surface-muted">{t.title}</Link>
@@ -216,7 +170,7 @@ export default function PublicLayout() {
             <Link to="/exchange" onClick={() => setMobileOpen(false)} className="block rounded-lg px-3 py-2 text-sm text-ink-soft hover:bg-surface-muted">Services &amp; Testing</Link>
             <Link to="/packages" onClick={() => setMobileOpen(false)} className="block rounded-lg px-3 py-2 text-sm text-ink-soft hover:bg-surface-muted">Certification Packages</Link>
             <Link to="/experts" onClick={() => setMobileOpen(false)} className="block rounded-lg px-3 py-2 text-sm text-ink-soft hover:bg-surface-muted">Skilled Resources</Link>
-            <Link to="/providers" onClick={() => setMobileOpen(false)} className="mt-1 block px-3 py-2.5 text-sm font-medium text-ink">Providers</Link>
+            <Link to="/providers" onClick={() => setMobileOpen(false)} className="mt-1 block px-3 py-2.5 text-sm font-medium text-ink">Labs</Link>
             <div className="mt-2 flex flex-col gap-2 border-t border-surface-border pt-3">
               {user ? (
                 <>
@@ -242,6 +196,11 @@ export default function PublicLayout() {
           <div className="lg:col-span-1">
             <Logo height={32} />
             <p className="mt-3 text-sm text-ink-muted">{config.tagline}</p>
+            <div className="mt-4 space-y-2 text-sm">
+              <a href="mailto:info@adart.in" className="flex items-center gap-2 text-ink-muted hover:text-ink"><Mail className="h-4 w-4 text-ink-faint" /> info@adart.in</a>
+              <Link to="/register-provider" className="flex items-center gap-2 text-ink-muted hover:text-ink"><Building2 className="h-4 w-4 text-ink-faint" /> List your facility</Link>
+              <Link to="/exchange" className="flex items-center gap-2 text-ink-muted hover:text-ink"><LifeBuoy className="h-4 w-4 text-ink-faint" /> Talk to an expert</Link>
+            </div>
           </div>
           <FooterCol title="Technologies" items={techs.map((t) => ({ label: t.title, to: techHref(t.slug) }))} />
           <FooterCol title="Industries" items={INDUSTRIES.slice(0, 6).map((i) => ({ label: i.title, to: indHref(i.slug) }))} />
@@ -268,6 +227,15 @@ function MobileSection({ title, open, onToggle, children }: { title: string; ope
       </button>
       {open && <div className="pb-2">{children}</div>}
     </div>
+  );
+}
+
+function BrowseLink({ to, icon, title, sub, onClick }: { to: string; icon: React.ReactNode; title: string; sub: string; onClick: () => void }) {
+  return (
+    <Link to={to} onClick={onClick} className="flex items-start gap-3 rounded-lg p-3 transition hover:bg-surface-muted">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600">{icon}</span>
+      <span><span className="block text-sm font-semibold text-ink">{title}</span><span className="block text-xs text-ink-muted">{sub}</span></span>
+    </Link>
   );
 }
 

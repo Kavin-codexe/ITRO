@@ -93,8 +93,12 @@ industriesRouter.get("/tests/:slug", async (req, res) => {
 
   res.json({
     id: test.id, slug: test.slug, name: test.name, category: test.category,
-    summary: test.summary, description: test.description,
+    summary: test.summary, purpose: test.purpose, description: test.description,
     standardCodes: test.standardCodes, sampleRequirements: test.sampleRequirements,
+    samplesRequired: test.samplesRequired, sampleDestructive: test.sampleDestructive,
+    sampleReturned: test.sampleReturned, deliverables: test.deliverables,
+    conformanceRows: (test.conformanceRows ?? []) as unknown,
+    fixturesRequired: test.fixturesRequired, severityNotes: test.severityNotes,
     turnaroundDays: test.turnaroundDays, accreditation: test.accreditation,
     industry: test.industry,
     procedures: test.procedures.map((p) => ({ stepNo: p.stepNo, title: p.title, detail: p.detail })),

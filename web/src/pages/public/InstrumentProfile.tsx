@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft, ShieldCheck, Building2, MapPin, Cpu, Wrench, CalendarCheck,
   ListChecks, Factory, X, ChevronLeft, ChevronRight, ArrowRight, Layers,
-  BadgeCheck, FileText, Download, ReceiptText, Star,
+  BadgeCheck, FileText, Download, ReceiptText, Star, FlaskConical,
 } from "lucide-react";
 import clsx from "clsx";
 import { fetchPublicInstrument } from "@/lib/queries";
@@ -159,6 +159,39 @@ export default function InstrumentProfile() {
             </Card>
           )}
 
+          {/* Sample handling & test timing */}
+          {(inst.maxSampleSpec || inst.netTestHours != null) && (() => {
+            const s = inst.maxSampleSpec ?? {};
+            const dims = [s.maxLengthMm, s.maxWidthMm, s.maxHeightMm].filter((n) => n != null);
+            const rows: { label: string; value: string }[] = [];
+            if (dims.length) rows.push({ label: "Max sample size", value: `${dims.join(" × ")} mm` });
+            if (s.maxWeightKg != null) rows.push({ label: "Max sample weight", value: `${s.maxWeightKg} kg` });
+            if (inst.netTestHours != null) rows.push({ label: "Net test time", value: `${inst.netTestHours} h / cycle (excl. pre/post checks)` });
+            return (
+              <Card className="card-pad">
+                <div className="mb-3 flex items-center gap-2">
+                  <FlaskConical className="h-4 w-4 text-brand-600" />
+                  <h2 className="section-title">Sample handling &amp; test timing</h2>
+                </div>
+                {rows.length > 0 && (
+                  <div className="overflow-hidden rounded-lg border border-surface-border">
+                    <table className="w-full text-sm">
+                      <tbody>
+                        {rows.map((r, i) => (
+                          <tr key={r.label} className={i % 2 ? "bg-surface-subtle" : ""}>
+                            <td className="w-1/3 px-4 py-2 font-medium text-ink-soft">{r.label}</td>
+                            <td className="px-4 py-2 text-ink">{r.value}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                {s.notes && <p className="mt-3 text-sm text-ink-muted">{s.notes}</p>}
+              </Card>
+            );
+          })()}
+
           {/* Applicable industries */}
           {inst.industries && inst.industries.length > 0 && (
             <Card className="card-pad">
@@ -190,6 +223,23 @@ export default function InstrumentProfile() {
                     </div>
                     <p className="mt-2 font-medium text-ink group-hover:text-brand-700">{s.name}</p>
                     <p className="mt-1 text-sm text-ink-muted">{money(s.priceIndustry)} · {s.turnaroundDays} days</p>
+                  </Link>
+                ))}
+              </div>
+            </Card>
+          )}
+
+          {inst.performableTests && inst.performableTests.length > 0 && (
+            <Card className="card-pad">
+              <div className="mb-3 flex items-center gap-2">
+                <FlaskConical className="h-4 w-4 text-brand-600" />
+                <h2 className="section-title">Tests you can run here</h2>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {inst.performableTests.map((t) => (
+                  <Link key={t.id} to={`/tests/${t.slug}`} className="inline-flex items-center gap-1.5 rounded-full border border-surface-border bg-white px-3 py-1.5 text-sm font-medium text-ink-soft transition hover:border-brand-300 hover:text-brand-700">
+                    <FlaskConical className="h-3.5 w-3.5 text-brand-600" /> {t.name}
+                    {t.accreditation && <span className="text-xs text-ink-faint">· {t.accreditation}</span>}
                   </Link>
                 ))}
               </div>

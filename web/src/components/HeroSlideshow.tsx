@@ -62,7 +62,7 @@ export default function HeroSlideshow({
       {/* blend the left edge into the white page */}
       <div className="absolute inset-0 z-[3]" style={{ background: "linear-gradient(to right, #ffffff 0%, rgba(255,255,255,0) 36%)" }} />
       {/* on-brand tint for cohesion */}
-      <div className="absolute inset-0 z-[3] mix-blend-multiply" style={{ background: "linear-gradient(115deg, rgba(0,0,255,0.18), rgba(6,182,212,0.08) 55%, transparent 78%)" }} />
+      <div className="absolute inset-0 z-[3] mix-blend-multiply" style={{ background: "linear-gradient(115deg, rgba(13,148,136,0.20), rgba(249,115,22,0.08) 55%, transparent 80%)" }} />
       {/* soft top/bottom vignette */}
       <div className="absolute inset-0 z-[3]" style={{ background: "linear-gradient(to bottom, #ffffff 0%, transparent 16%, transparent 82%, rgba(255,255,255,0.85) 100%)" }} />
 

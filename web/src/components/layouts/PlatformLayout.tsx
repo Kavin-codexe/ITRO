@@ -1,4 +1,4 @@
-import { LayoutDashboard, Building2, Users, ClipboardList, Landmark, Percent, Package } from "lucide-react";
+import { LayoutDashboard, Building2, Users, ClipboardList, Landmark, Percent, Package, Plug } from "lucide-react";
 import DashboardShell from "./DashboardShell";
 import { NavGroup } from "./Sidebar";
 
@@ -13,6 +13,7 @@ const groups: NavGroup[] = [
       { to: "/platform/settlements", label: "Settlements", icon: Landmark },
       { to: "/platform/catalog", label: "Test catalog", icon: Package },
       { to: "/platform/fee-config", label: "Platform fee", icon: Percent },
+      { to: "/platform/integrations", label: "Integrations", icon: Plug },
     ],
   },
 ];

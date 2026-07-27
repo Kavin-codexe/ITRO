@@ -1,7 +1,9 @@
+import { useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, CreditCard, Building2, FileText, Download, ShieldCheck } from "lucide-react";
-import { fetchOrder, payOrder } from "@/lib/queries";
+import { ArrowLeft, CreditCard, Building2, FileText, Download, ShieldCheck, FlaskConical, Truck } from "lucide-react";
+import { fetchOrder, payOrder, fetchPaymentStatus, createRazorpayOrder, verifyRazorpayPayment } from "@/lib/queries";
+import { useAuth } from "@/lib/auth";
 import type { Order, ServiceOrder, OrderEvent } from "@/lib/types";
 import { orderLabel, money, dateShort } from "@/lib/format";
 import OrderTimeline from "@/components/OrderTimeline";
@@ -28,11 +30,47 @@ export default function BuyerOrderDetail() {
     qc.invalidateQueries({ queryKey: ["invoices"] });
   };
 
+  const { user } = useAuth();
+  const { data: payStatus } = useQuery({ queryKey: ["payment-status"], queryFn: fetchPaymentStatus });
+  const [payStarting, setPayStarting] = useState(false);
+
   const pay = useMutation({
     mutationFn: () => payOrder(id!, { method: "card" }),
     onSuccess: () => { toast.push("success", "Payment successful."); invalidate(); },
     onError: (e: any) => toast.push("error", e?.response?.data?.message || "Payment failed."),
   });
+
+  async function startRazorpay() {
+    setPayStarting(true);
+    try {
+      const loaded = await new Promise<boolean>((resolve) => {
+        if ((window as any).Razorpay) return resolve(true);
+        const s = document.createElement("script");
+        s.src = "https://checkout.razorpay.com/v1/checkout.js";
+        s.onload = () => resolve(true); s.onerror = () => resolve(false);
+        document.body.appendChild(s);
+      });
+      if (!loaded) { toast.push("error", "Could not load the payment gateway."); return; }
+      const rp = await createRazorpayOrder(id!);
+      const rz = new (window as any).Razorpay({
+        key: rp.keyId, amount: rp.amount, currency: rp.currency, name: "ITRO", description: `Order ${(order as any)?.code ?? ""}`,
+        order_id: rp.orderId,
+        prefill: { name: user?.name, email: user?.email },
+        theme: { color: "#0d9488" },
+        handler: async (resp: any) => {
+          try {
+            await verifyRazorpayPayment({ orderId: id!, razorpay_order_id: resp.razorpay_order_id, razorpay_payment_id: resp.razorpay_payment_id, razorpay_signature: resp.razorpay_signature });
+            toast.push("success", "Payment successful."); invalidate();
+          } catch (e: any) { toast.push("error", e?.response?.data?.message || "Payment verification failed."); }
+        },
+      });
+      rz.on("payment.failed", () => toast.push("error", "Payment failed."));
+      rz.open();
+    } catch (e: any) {
+      toast.push("error", e?.response?.data?.message || "Could not start payment.");
+    } finally { setPayStarting(false); }
+  }
+  const handlePay = () => (payStatus?.razorpay ? startRazorpay() : pay.mutate());
 
   if (isLoading) return <LoadingBlock />;
   if (isError || !order) return <ErrorState error={error} />;
@@ -77,7 +115,7 @@ export default function BuyerOrderDetail() {
           </p>
         </div>
         {canPay && (
-          <Button loading={pay.isPending} onClick={() => pay.mutate()}>
+          <Button loading={pay.isPending || payStarting} onClick={handlePay}>
             <CreditCard className="h-4 w-4" /> Pay {money(unpaidTotal, currency)}
           </Button>
         )}
@@ -165,7 +203,7 @@ export default function BuyerOrderDetail() {
                 </div>
               </div>
               {canPay ? (
-                <Button className="mt-4 w-full" loading={pay.isPending} onClick={() => pay.mutate()}>
+                <Button className="mt-4 w-full" loading={pay.isPending || payStarting} onClick={handlePay}>
                   <CreditCard className="h-4 w-4" /> Pay {money(unpaidTotal, currency)}
                 </Button>
               ) : parent.total > 0 ? (
@@ -179,10 +217,46 @@ export default function BuyerOrderDetail() {
               )}
             </CardBody>
           </Card>
+
+          {(parent.samples?.length || parent.shippingNote) && (
+            <Card>
+              <CardBody>
+                <h2 className="section-title mb-3 flex items-center gap-2"><FlaskConical className="h-4 w-4 text-brand-600" /> Samples</h2>
+                {parent.samples && parent.samples.length > 0 ? (
+                  <ul className="space-y-2">
+                    {parent.samples.map((s) => (
+                      <li key={s.id} className="rounded-lg border border-surface-border p-2.5 text-sm">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-medium text-ink">{s.label}{s.quantity > 1 ? ` ×${s.quantity}` : ""}</span>
+                          <span className="badge-gray">{sampleStatusLabel(s.status)}</span>
+                        </div>
+                        {s.condition && <p className="mt-0.5 text-xs text-ink-muted">{s.condition}</p>}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-sm text-ink-muted">No samples declared.</p>
+                )}
+                {parent.shippingNote && (
+                  <div className="mt-3 rounded-lg bg-surface-subtle p-2.5 text-xs text-ink-soft">
+                    <span className="inline-flex items-center gap-1 font-medium text-ink"><Truck className="h-3.5 w-3.5" /> Shipping instructions</span>
+                    <p className="mt-1 whitespace-pre-line">{parent.shippingNote}</p>
+                  </div>
+                )}
+              </CardBody>
+            </Card>
+          )}
         </div>
       </div>
     </div>
   );
+}
+
+function sampleStatusLabel(s: string): string {
+  return ({
+    AWAITING_SHIPMENT: "Awaiting shipment", RECEIVED: "Received",
+    IN_TESTING: "In testing", RETURNED: "Returned", CONSUMED: "Consumed",
+  } as Record<string, string>)[s] ?? s;
 }
 
 function Row({ label, value, strong }: { label: string; value: React.ReactNode; strong?: boolean }) {

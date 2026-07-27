@@ -9,7 +9,7 @@ export const operatorRouter = Router();
 operatorRouter.get(
   "/queue",
   requireAuth,
-  requireRole("OPERATOR", "LAB_MANAGER"),
+  requireRole("INSTITUTION_ADMIN", "OPERATOR", "LAB_MANAGER"),
   async (req, res) => {
     const u = currentUser(req);
     const orderWhere: any = { status: { in: ["SAMPLE_AWAITED", "IN_PROGRESS"] } };

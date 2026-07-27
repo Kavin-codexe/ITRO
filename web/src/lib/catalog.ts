@@ -40,10 +40,13 @@ export interface RankedProvider {
 export interface TestProcedure { stepNo: number; title: string; detail: string | null; }
 export interface TestForm { name: string; description: string | null; fileUrl: string | null; required: boolean; }
 export interface TestAssoc { slug: string; name: string; summary: string | null; category: string; }
+export interface ConformanceRow { standard: string; clause: string; testNo: string; condition: string; severity: string; }
 export interface TestDetail {
   id: string; slug: string; name: string; category: string;
-  summary: string | null; description: string | null;
+  summary: string | null; purpose: string | null; description: string | null;
   standardCodes: string[]; sampleRequirements: string | null;
+  samplesRequired: number; sampleDestructive: boolean; sampleReturned: boolean; deliverables: string[];
+  conformanceRows: ConformanceRow[]; fixturesRequired: string[]; severityNotes: string | null;
   turnaroundDays: number; accreditation: string | null;
   industry: { slug: string; title: string; icon: string | null };
   procedures: TestProcedure[]; forms: TestForm[]; associated: TestAssoc[];

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import clsx from "clsx";
 import { Search, SlidersHorizontal, Star, ShieldCheck, Clock, Zap, X } from "lucide-react";
 import {
   fetchExchangeServices, fetchExchangeFacets, ExchangeFilters,
@@ -75,8 +76,40 @@ export default function ExchangeBrowser({ linkTo }: { linkTo?: (serviceId: strin
     availableNow && { label: "Available now", clear: () => setAvailableNow(false) },
   ].filter(Boolean) as { label: string; clear: () => void }[];
 
+  const topCats = (facetsQ.data?.categories ?? []).slice(0, 6);
+  const topStds = (facetsQ.data?.accreditations ?? []).slice(0, 4);
+
   return (
-    <div className="grid gap-6 lg:grid-cols-[270px_1fr]">
+    <div className="space-y-5">
+      {/* Prominent search + popular quick-filters */}
+      <div>
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-faint" />
+          <Input placeholder="Search tests & services — e.g. tensile, salt spray, EMI/EMC, ISO 17025…"
+            value={q} onChange={(e) => setQ(e.target.value)} className="py-3.5 pl-12 text-base" />
+        </div>
+        {(topCats.length > 0 || topStds.length > 0) && (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wide text-ink-faint">Popular</span>
+            {topCats.map((c) => (
+              <button key={c.category} onClick={() => setCategory(category === c.category ? "" : c.category)}
+                className={clsx("rounded-full border px-3 py-1 text-xs font-medium transition",
+                  category === c.category ? "border-brand-300 bg-brand-50 text-brand-700" : "border-surface-border bg-white text-ink-soft hover:border-brand-300 hover:text-brand-700")}>
+                {c.category}
+              </button>
+            ))}
+            {topStds.map((a) => (
+              <button key={a.accreditation} onClick={() => setAccreditation(accreditation === a.accreditation ? "" : a.accreditation)}
+                className={clsx("inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium transition",
+                  accreditation === a.accreditation ? "border-brand-300 bg-brand-50 text-brand-700" : "border-surface-border bg-white text-ink-soft hover:border-brand-300 hover:text-brand-700")}>
+                <ShieldCheck className="h-3 w-3" /> {a.accreditation}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-[270px_1fr]">
       {/* Filters */}
       <aside className="space-y-4">
         <div className="card p-5">
@@ -87,15 +120,10 @@ export default function ExchangeBrowser({ linkTo }: { linkTo?: (serviceId: strin
             {activeCount > 0 && <span className="badge-brand">{activeCount}</span>}
           </div>
           <div className="space-y-4">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
-              <Input placeholder="Search services…" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" />
-            </div>
-
             <div>
-              <label className="label">Category</label>
+              <label className="label">Capability / service type</label>
               <Select value={category} onChange={(e) => setCategory(e.target.value)}>
-                <option value="">All categories</option>
+                <option value="">All capabilities</option>
                 {facetsQ.data?.categories.map((c) => (
                   <option key={c.category} value={c.category}>{c.category} ({c.count})</option>
                 ))}
@@ -103,9 +131,9 @@ export default function ExchangeBrowser({ linkTo }: { linkTo?: (serviceId: strin
             </div>
 
             <div>
-              <label className="label flex items-center gap-1.5"><ShieldCheck className="h-3.5 w-3.5 text-success" /> Certification</label>
+              <label className="label flex items-center gap-1.5"><ShieldCheck className="h-3.5 w-3.5 text-success" /> Standard / accreditation</label>
               <Select value={accreditation} onChange={(e) => setAccreditation(e.target.value)}>
-                <option value="">Any certification</option>
+                <option value="">Any standard</option>
                 {facetsQ.data?.accreditations.map((a) => (
                   <option key={a.accreditation} value={a.accreditation}>{a.accreditation} ({a.count})</option>
                 ))}
@@ -187,6 +215,7 @@ export default function ExchangeBrowser({ linkTo }: { linkTo?: (serviceId: strin
             ))}
           </div>
         )}
+      </div>
       </div>
     </div>
   );

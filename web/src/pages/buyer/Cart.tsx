@@ -1,11 +1,12 @@
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { ShoppingCart, Trash2, Minus, Plus, Building2, Store } from "lucide-react";
-import { fetchCart, updateCartItem, removeCartItem, checkoutCart } from "@/lib/queries";
+import { ShoppingCart, Trash2, Minus, Plus, Building2, Store, FlaskConical, AlertTriangle, RotateCcw, FileCheck } from "lucide-react";
+import { fetchCart, updateCartItem, removeCartItem, checkoutCart, fetchCartRequirements, type SampleDeclaration } from "@/lib/queries";
 import type { Order, ServiceOrder } from "@/lib/types";
 import { money } from "@/lib/format";
 import {
-  PageHeader, Card, CardBody, Button, LoadingBlock, ErrorState, EmptyState, useToast,
+  PageHeader, Card, CardBody, Button, Input, Textarea, LoadingBlock, ErrorState, EmptyState, useToast,
 } from "@/components/ui";
 
 export default function BuyerCart() {
@@ -18,8 +19,26 @@ export default function BuyerCart() {
     queryFn: fetchCart,
   });
 
+  const { data: reqs } = useQuery({ queryKey: ["cart-requirements"], queryFn: fetchCartRequirements });
+
+  const [samples, setSamples] = useState<SampleDeclaration[]>([]);
+  const [shippingNote, setShippingNote] = useState("");
+  const seeded = useRef(false);
+  // Seed one declaration row per required sample (capped) once requirements load.
+  useEffect(() => {
+    if (reqs && !seeded.current && reqs.totalSamples > 0) {
+      seeded.current = true;
+      setSamples(Array.from({ length: Math.min(reqs.totalSamples, 12) }, (_, i) => ({ label: `Sample ${i + 1}`, quantity: 1 })));
+    }
+  }, [reqs]);
+  const setSample = (i: number, patch: Partial<SampleDeclaration>) =>
+    setSamples((s) => s.map((x, idx) => (idx === i ? { ...x, ...patch } : x)));
+  const addSample = () => setSamples((s) => [...s, { label: `Sample ${s.length + 1}`, quantity: 1 }]);
+  const removeSample = (i: number) => setSamples((s) => s.filter((_, idx) => idx !== i));
+
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["cart"] });
+    qc.invalidateQueries({ queryKey: ["cart-requirements"] });
   };
 
   const setQty = useMutation({
@@ -35,7 +54,10 @@ export default function BuyerCart() {
   });
 
   const checkout = useMutation({
-    mutationFn: () => checkoutCart(),
+    mutationFn: () => checkoutCart({
+      samples: samples.filter((s) => s.label.trim()),
+      shippingNote: shippingNote.trim() || undefined,
+    }),
     onSuccess: (order: Order) => {
       toast.push("success", "Order placed.");
       qc.invalidateQueries({ queryKey: ["cart"] });
@@ -149,6 +171,59 @@ export default function BuyerCart() {
               </div>
             </Card>
           ))}
+
+          {/* Samples & requirements — driven by each test's provider config */}
+          <Card>
+            <div className="flex items-center gap-2 border-b border-surface-border px-5 py-3">
+              <FlaskConical className="h-4 w-4 text-brand-600" />
+              <span className="font-semibold text-ink">Samples &amp; requirements</span>
+            </div>
+            <CardBody className="space-y-4">
+              {reqs && reqs.items.length > 0 && (
+                <div className="space-y-2">
+                  {reqs.items.map((it) => (
+                    <div key={it.lineId} className="rounded-lg border border-surface-border bg-surface-subtle p-3 text-sm">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium text-ink">{it.service}</span>
+                        <span className="text-xs text-ink-muted">{it.provider}</span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-ink-muted">
+                        Requires <span className="font-medium text-ink-soft">{it.samplesRequired}</span> sample{it.samplesRequired === 1 ? "" : "s"}
+                        {it.sampleSpec ? ` — ${it.sampleSpec}` : ""}
+                      </p>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {it.destructive && <span className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-2 py-0.5 text-[11px] text-ink-soft"><AlertTriangle className="h-3 w-3" /> Destructive</span>}
+                        {it.returned && <span className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-2 py-0.5 text-[11px] text-ink-soft"><RotateCcw className="h-3 w-3" /> Sample returned</span>}
+                        {it.deliverables.map((d) => (
+                          <span key={d} className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2 py-0.5 text-[11px] text-brand-700"><FileCheck className="h-3 w-3" /> {d}</span>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div>
+                <p className="label mb-2">Declare the samples you'll provide {reqs && reqs.totalSamples > 0 && <span className="text-ink-faint">(≈{reqs.totalSamples} needed)</span>}</p>
+                <div className="space-y-2">
+                  {samples.map((s, i) => (
+                    <div key={i} className="grid gap-2 sm:grid-cols-[1fr_1fr_84px_auto] sm:items-center">
+                      <Input value={s.label} onChange={(e) => setSample(i, { label: e.target.value })} placeholder="Label e.g. Coupon A" />
+                      <Input value={s.condition ?? ""} onChange={(e) => setSample(i, { condition: e.target.value })} placeholder="Condition / prep (optional)" />
+                      <Input type="number" min={1} value={s.quantity ?? 1} onChange={(e) => setSample(i, { quantity: Number(e.target.value) || 1 })} />
+                      <button className="justify-self-end p-2 text-ink-faint hover:text-danger" onClick={() => removeSample(i)} aria-label="Remove sample"><Trash2 className="h-4 w-4" /></button>
+                    </div>
+                  ))}
+                </div>
+                <Button variant="secondary" className="btn-sm mt-2" onClick={addSample}><Plus className="h-3.5 w-3.5" /> Add sample</Button>
+              </div>
+
+              <div>
+                <p className="label mb-1.5">Shipping / handling instructions</p>
+                <Textarea rows={2} value={shippingNote} onChange={(e) => setShippingNote(e.target.value)} placeholder="How you'll ship samples, courier, special handling, return address…" />
+              </div>
+            </CardBody>
+          </Card>
         </div>
 
         {/* Summary */}

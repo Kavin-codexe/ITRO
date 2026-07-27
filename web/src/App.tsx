@@ -10,6 +10,7 @@ import ProtectedRoute from "@/components/layouts/ProtectedRoute";
 // Public
 import Landing from "@/pages/public/Landing";
 import Exchange from "@/pages/public/Exchange";
+import SearchResults from "@/pages/public/SearchResults";
 import Industry from "@/pages/public/Industry";
 import Technology from "@/pages/public/Technology";
 import TestDetail from "@/pages/public/TestDetail";
@@ -43,6 +44,7 @@ import AdminFacilities from "@/pages/admin/Facilities";
 import AdminInstruments from "@/pages/admin/Instruments";
 import AdminInstrumentDetail from "@/pages/admin/InstrumentDetail";
 import AdminServices from "@/pages/admin/Services";
+import AdminServiceDetail from "@/pages/admin/ServiceDetail";
 import AdminExperts from "@/pages/admin/Experts";
 import AdminCatalog from "@/pages/admin/Catalog";
 import AdminOrders from "@/pages/admin/Orders";
@@ -67,6 +69,9 @@ import PlatformOrderDetail from "@/pages/platform/OrderDetail";
 import PlatformSettlements from "@/pages/platform/Settlements";
 import PlatformFeeSettings from "@/pages/platform/FeeSettings";
 import PlatformCatalog from "@/pages/platform/Catalog";
+import PlatformTestDetail from "@/pages/platform/TestDetail";
+import PlatformPackageDetail from "@/pages/platform/PackageDetail";
+import PlatformIntegrations from "@/pages/platform/Integrations";
 
 export default function App() {
   return (
@@ -75,6 +80,7 @@ export default function App() {
       <Route element={<PublicLayout />}>
         <Route path="/" element={<Landing />} />
         <Route path="/exchange" element={<Exchange />} />
+        <Route path="/search" element={<SearchResults />} />
         <Route path="/industries/:slug" element={<Industry />} />
         <Route path="/technologies/:slug" element={<Technology />} />
         <Route path="/packages" element={<Packages />} />
@@ -130,6 +136,7 @@ export default function App() {
         <Route path="instruments" element={<AdminInstruments />} />
         <Route path="instruments/:id" element={<AdminInstrumentDetail />} />
         <Route path="services" element={<AdminServices />} />
+        <Route path="services/:id" element={<AdminServiceDetail />} />
         <Route path="experts" element={<AdminExperts />} />
         <Route path="catalog" element={<AdminCatalog />} />
         <Route path="invoices" element={<AdminInvoices />} />
@@ -168,7 +175,10 @@ export default function App() {
         <Route path="institutions" element={<Navigate to="/platform/providers" replace />} />
         <Route path="settlements" element={<PlatformSettlements />} />
         <Route path="catalog" element={<PlatformCatalog />} />
+        <Route path="catalog/tests/:id" element={<PlatformTestDetail />} />
+        <Route path="catalog/packages/:id" element={<PlatformPackageDetail />} />
         <Route path="fee-config" element={<PlatformFeeSettings />} />
+        <Route path="integrations" element={<PlatformIntegrations />} />
       </Route>
 
       {/* ---------- Fallback ---------- */}

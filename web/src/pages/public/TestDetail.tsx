@@ -4,7 +4,7 @@ import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { format } from "date-fns";
 import {
   ArrowRight, ShieldCheck, Clock, CalendarClock, Users, Star, CheckCircle2,
-  FileText, ListChecks, Beaker, Zap, IndianRupee, TrendingDown, Layers,
+  FileText, ListChecks, Beaker, Zap, IndianRupee, TrendingDown, Layers, Wrench, Package,
 } from "lucide-react";
 import { fetchTestDetail, type Strategy, type RankedProvider } from "@/lib/catalog";
 import { useSeo } from "@/lib/useSeo";
@@ -107,6 +107,7 @@ export default function TestDetail() {
             {t.accreditation && <span className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700"><ShieldCheck className="h-3 w-3" /> {t.accreditation}</span>}
           </div>
           <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-ink">{t.name}</h1>
+          {t.purpose && <p className="mt-2 max-w-2xl font-medium text-ink-soft">{t.purpose}</p>}
           <p className="mt-2 max-w-2xl text-ink-muted">{t.description ?? t.summary}</p>
           {t.standardCodes.length > 0 && (
             <div className="mt-4 flex flex-wrap gap-1.5">
@@ -152,6 +153,36 @@ export default function TestDetail() {
             </div>
           )}
 
+          {/* Conformance & fixtures */}
+          {(t.conformanceRows?.length > 0 || t.fixturesRequired?.length > 0 || t.severityNotes) && (
+            <div className="mt-10">
+              <h2 className="flex items-center gap-2 text-lg font-bold text-ink"><ShieldCheck className="h-5 w-5 text-brand-600" /> Conformance &amp; severities</h2>
+              {t.conformanceRows?.length > 0 && (
+                <div className="mt-4 overflow-x-auto rounded-xl border border-surface-border">
+                  <table className="w-full text-sm">
+                    <thead className="bg-surface-subtle text-left text-xs uppercase tracking-wide text-ink-faint">
+                      <tr><th className="px-3 py-2">Standard</th><th className="px-3 py-2">Clause</th><th className="px-3 py-2">Test no.</th><th className="px-3 py-2">Condition</th><th className="px-3 py-2">Severity</th></tr>
+                    </thead>
+                    <tbody className="divide-y divide-surface-border">
+                      {t.conformanceRows.map((r, i) => (
+                        <tr key={i}><td className="px-3 py-2 font-medium text-ink">{r.standard || "—"}</td><td className="px-3 py-2 text-ink-soft">{r.clause || "—"}</td><td className="px-3 py-2 text-ink-soft">{r.testNo || "—"}</td><td className="px-3 py-2 text-ink-soft">{r.condition || "—"}</td><td className="px-3 py-2 text-ink-soft">{r.severity || "—"}</td></tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {t.severityNotes && <p className="mt-3 text-sm text-ink-muted">{t.severityNotes}</p>}
+              {t.fixturesRequired?.length > 0 && (
+                <div className="mt-4">
+                  <h3 className="flex items-center gap-1.5 text-sm font-semibold text-ink"><Wrench className="h-4 w-4 text-brand-600" /> Fixtures &amp; prerequisites</h3>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {t.fixturesRequired.map((fx) => <span key={fx} className="rounded-md bg-surface-muted px-2 py-0.5 text-xs font-medium text-ink-soft">{fx}</span>)}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Associated tests */}
           {t.associated.length > 0 && (
             <div className="mt-10">
@@ -189,7 +220,23 @@ export default function TestDetail() {
           <div className="card p-5">
             <h3 className="flex items-center gap-2 text-sm font-semibold text-ink"><Beaker className="h-4 w-4 text-brand-600" /> Sample requirements</h3>
             <p className="mt-2 text-sm text-ink-muted">{t.sampleRequirements ?? "Confirmed on order."}</p>
+            <div className="mt-3 flex flex-wrap gap-1.5 text-xs">
+              <span className="rounded-md bg-surface-muted px-2 py-0.5 font-medium text-ink-soft">{t.samplesRequired ?? 1} specimen{(t.samplesRequired ?? 1) === 1 ? "" : "s"}</span>
+              {t.sampleDestructive && <span className="rounded-md bg-surface-muted px-2 py-0.5 font-medium text-ink-soft">Destructive</span>}
+              {t.sampleReturned && <span className="rounded-md bg-surface-muted px-2 py-0.5 font-medium text-ink-soft">Returned</span>}
+            </div>
           </div>
+
+          {t.deliverables?.length > 0 && (
+            <div className="card p-5">
+              <h3 className="flex items-center gap-2 text-sm font-semibold text-ink"><Package className="h-4 w-4 text-brand-600" /> You receive</h3>
+              <ul className="mt-3 space-y-1.5">
+                {t.deliverables.map((d) => (
+                  <li key={d} className="flex items-start gap-2 text-sm text-ink-soft"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" /> {d}</li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {t.forms.length > 0 && (
             <div className="card p-5">

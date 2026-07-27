@@ -1,16 +1,16 @@
-import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
-  ArrowRight, Search, FileText, Workflow, Wallet, ShieldCheck, BadgeCheck,
+  ArrowRight, Search, FileText, Workflow, Wallet, ShieldCheck, BadgeCheck, FlaskConical,
   Building2, Boxes, Microscope, Lock, FileSignature, Star, MapPin, CheckCircle2, CalendarCheck,
 } from "lucide-react";
 import { useConfig } from "@/lib/useConfig";
-import { fetchExchangeCategories, fetchExchangeServices, fetchInstitutions, asList } from "@/lib/queries";
+import { fetchExchangeCategories, fetchExchangeServices, fetchInstitutions, fetchCatalogHighlights, asList } from "@/lib/queries";
 import { TECH_AREAS, INDUSTRIES } from "@/lib/taxonomy";
 import { imageForCategory } from "@/lib/imagery";
 import { money } from "@/lib/format";
 import HeroSlideshow, { type HeroSlide } from "@/components/HeroSlideshow";
+import GlobalSearch from "@/components/GlobalSearch";
 
 // Industry-representative imagery of Indian advanced testing & research facilities.
 // Drop 4-5 photos into web/public with these names (or edit the paths) and the
@@ -40,22 +40,13 @@ const TRUST = [
 
 export default function Landing() {
   const { config } = useConfig();
-  const navigate = useNavigate();
-  const [q, setQ] = useState("");
 
   const { data: categories } = useQuery({ queryKey: ["ex-categories"], queryFn: fetchExchangeCategories });
   const { data: featured } = useQuery({ queryKey: ["ex-featured"], queryFn: () => fetchExchangeServices({ pageSize: 6 }) });
   const { data: institutions } = useQuery({ queryKey: ["institutions-pub"], queryFn: fetchInstitutions });
+  const { data: highlights } = useQuery({ queryKey: ["catalog-highlights"], queryFn: fetchCatalogHighlights });
 
   const services = asList(featured);
-  const instCount = institutions?.length ?? 0;
-  const catCount = categories?.length ?? 0;
-  const svcCount = featured?.total ?? services.length;
-
-  function submitSearch(e: React.FormEvent) {
-    e.preventDefault();
-    navigate(`/exchange${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ""}`);
-  }
 
   return (
     <div>
@@ -74,34 +65,29 @@ export default function Landing() {
           <div className="max-w-2xl">
             {/* brand identity kicker — full organisation name for trust */}
             <div className="flex items-center gap-3 font-mono text-[13px] font-semibold uppercase tracking-[0.16em] text-brand-700 sm:text-sm">
-              <span className="h-px w-9 shrink-0 bg-gradient-to-r from-brand-600 to-accent-cyan" />
+              <span className="h-px w-9 shrink-0 bg-gradient-to-r from-brand-500 to-accent-orange" />
               ITRO · Indian Testing &amp; Research Organisation
             </div>
 
             {/* editorial headline with a gradient measurement bar */}
             <div className="mt-6 flex gap-5">
-              <span className="mt-2 hidden w-1 shrink-0 rounded-full bg-gradient-to-b from-brand-600 to-accent-cyan sm:block" />
+              <span className="mt-2 hidden w-1 shrink-0 rounded-full bg-gradient-to-b from-brand-500 to-accent-orange sm:block" />
               <h1 className="text-4xl font-extrabold leading-[1.02] tracking-tight text-ink sm:text-[3.5rem]">
-                One platform.<br />
-                <span className="text-brand-600">Thousands of engineering capabilities.</span>
+                One platform to<br />
+                <span className="text-brand-600">test, validate &amp; certify.</span>
               </h1>
             </div>
             <p className="mt-6 max-w-xl text-base text-ink-muted sm:text-lg sm:pl-6">
-              Accelerate product development with access to research expertise, simulation, accredited
-              testing, validation, certification, and compliance, all through a single digital platform.
+              Find the exact test you need, get matched to an accredited Indian lab, ship your sample,
+              and receive a certified report. Research, testing, validation and certification, in one place.
+            </p>
+            <p className="mt-3 text-sm font-medium text-ink-soft sm:pl-6">
+              For teams in Aerospace, Automotive, Electronics, Medical, Energy, Materials and more.
             </p>
 
             <div className="mt-8 max-w-xl sm:pl-6">
-              <label className="mb-2 block font-mono text-[11px] uppercase tracking-[0.18em] text-ink-faint">Search the exchange</label>
-              <form onSubmit={submitSearch} className="flex flex-col gap-2 rounded-xl border border-surface-border bg-white p-1.5 shadow-pop sm:flex-row">
-                <div className="relative flex-1">
-                  <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-faint" />
-                  <input value={q} onChange={(e) => setQ(e.target.value)}
-                    placeholder="What do you need? e.g. tensile test, SEM imaging, CNC part…"
-                    className="w-full rounded-lg border-0 bg-transparent py-3.5 pl-12 pr-3 text-ink placeholder:text-ink-faint focus:outline-none" />
-                </div>
-                <button type="submit" className="btn-primary rounded-lg px-6 py-3.5 text-base">Find facilities <ArrowRight className="h-4 w-4" /></button>
-              </form>
+              <label className="mb-2 block font-mono text-[11px] uppercase tracking-[0.18em] text-ink-faint">Search tests, packages, labs &amp; standards</label>
+              <GlobalSearch variant="hero" placeholder="e.g. tensile test, MIL-STD-810, ISO 17025, EMI/EMC…" />
 
               <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-ink-muted">
                 <span className="inline-flex items-center gap-1.5"><ShieldCheck className="h-3.5 w-3.5 text-brand-600" /> ISO 17025 &amp; NABL accredited</span>
@@ -113,9 +99,9 @@ export default function Landing() {
             {/* stats rebuilt as an instrument readout strip */}
             <div className="mt-10 inline-grid grid-cols-3 divide-x divide-surface-border overflow-hidden rounded-xl border border-surface-border bg-white shadow-card sm:ml-6">
               {[
-                { label: "Institutions", value: instCount || "-" },
-                { label: "Services", value: svcCount || "-" },
-                { label: "Capabilities", value: catCount || "-" },
+                { label: "Industries served", value: INDUSTRIES.length },
+                { label: "Capability areas", value: TECH_AREAS.length },
+                { label: "Accredited labs", value: "100%" },
               ].map((s) => (
                 <div key={s.label} className="px-6 py-4">
                   <p className="font-mono text-3xl font-bold tabular-nums text-ink">{s.value}</p>
@@ -139,6 +125,51 @@ export default function Landing() {
                 <Link key={i.id} to={`/institutions/${i.slug}`}
                   className="inline-flex items-center gap-2 rounded-full border border-surface-border bg-surface-subtle px-4 py-2 text-sm font-medium text-ink-soft transition hover:border-brand-300 hover:text-brand-700">
                   <Building2 className="h-4 w-4 text-ink-faint" strokeWidth={1.5} /> {i.name}
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* ---------------- Most-requested tests + standards ---------------- */}
+      {highlights && (highlights.tests.length > 0 || highlights.standards.length > 0) && (
+        <section className="border-b border-surface-border bg-white">
+          <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <span className="text-xs font-semibold uppercase tracking-wider text-brand-600">Get started fast</span>
+                <h2 className="mt-1 text-2xl font-bold tracking-tight text-ink sm:text-3xl">Most-requested tests</h2>
+                <p className="mt-2 text-ink-muted">Jump straight to a common test, or browse by the standard you need.</p>
+              </div>
+              <Link to="/exchange" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700 hover:underline">View all tests <ArrowRight className="h-4 w-4" /></Link>
+            </div>
+
+            {highlights.standards.length > 0 && (
+              <div className="mt-5 flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wide text-ink-faint">Browse by standard</span>
+                {highlights.standards.map((s) => (
+                  <Link key={s} to={`/exchange?q=${encodeURIComponent(s)}`} className="inline-flex items-center gap-1.5 rounded-full border border-surface-border bg-white px-3 py-1.5 text-sm font-medium text-ink-soft transition hover:border-brand-300 hover:text-brand-700">
+                    <BadgeCheck className="h-3.5 w-3.5 text-brand-600" /> {s}
+                  </Link>
+                ))}
+              </div>
+            )}
+
+            <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {highlights.tests.map((t) => (
+                <Link key={t.id} to={`/tests/${t.slug}`} className="group card p-5 transition hover:border-brand-300 hover:shadow-pop">
+                  <div className="flex items-center justify-between">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-50 text-brand-600 ring-1 ring-inset ring-brand-100 transition group-hover:bg-brand-600 group-hover:text-white"><FlaskConical className="h-5 w-5" strokeWidth={1.5} /></span>
+                    {t.providerCount > 0 && <span className="badge-gray">{t.providerCount} lab{t.providerCount === 1 ? "" : "s"}</span>}
+                  </div>
+                  <h3 className="mt-3 text-[15px] font-semibold text-ink group-hover:text-brand-700">{t.name}</h3>
+                  <p className="mt-0.5 text-xs text-ink-muted">{t.industryTitle}</p>
+                  {t.standardCodes.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1">
+                      {t.standardCodes.slice(0, 2).map((c) => <span key={c} className="rounded-md bg-surface-muted px-2 py-0.5 text-[11px] font-medium text-ink-muted">{c}</span>)}
+                    </div>
+                  )}
                 </Link>
               ))}
             </div>

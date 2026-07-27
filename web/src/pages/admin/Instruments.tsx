@@ -19,12 +19,27 @@ interface FormState {
   facilityId: string; name: string; category: string; make: string; model: string;
   hourlyRate: string; trainingRequired: boolean; imageUrl: string; description: string;
   status: InstrumentStatus; accreditation: string; industries: string[];
+  netTestHours: string;
+  maxLengthMm: string; maxWidthMm: string; maxHeightMm: string; maxWeightKg: string; sampleNotes: string;
 }
 const EMPTY: FormState = {
   facilityId: "", name: "", category: "", make: "", model: "",
   hourlyRate: "", trainingRequired: false, imageUrl: "", description: "", status: "AVAILABLE",
   accreditation: "", industries: [],
+  netTestHours: "", maxLengthMm: "", maxWidthMm: "", maxHeightMm: "", maxWeightKg: "", sampleNotes: "",
 };
+
+// Build the sample-envelope JSON from the flat form fields (null when nothing entered).
+function buildSampleSpec(f: FormState): Record<string, unknown> | null {
+  const num = (s: string) => (s.trim() === "" ? undefined : Number(s));
+  const spec: Record<string, unknown> = {};
+  if (num(f.maxLengthMm) != null) spec.maxLengthMm = num(f.maxLengthMm);
+  if (num(f.maxWidthMm) != null) spec.maxWidthMm = num(f.maxWidthMm);
+  if (num(f.maxHeightMm) != null) spec.maxHeightMm = num(f.maxHeightMm);
+  if (num(f.maxWeightKg) != null) spec.maxWeightKg = num(f.maxWeightKg);
+  if (f.sampleNotes.trim()) spec.notes = f.sampleNotes.trim();
+  return Object.keys(spec).length ? spec : null;
+}
 
 function fmtDateTime(iso?: string) {
   if (!iso) return "-";
@@ -78,6 +93,8 @@ export default function AdminInstruments() {
         description: form.description || undefined,
         accreditation: form.accreditation || undefined,
         industries: form.industries,
+        netTestHours: form.netTestHours.trim() === "" ? null : Number(form.netTestHours),
+        maxSampleSpec: buildSampleSpec(form),
       };
       if (editing) body.status = form.status;
       return editing
@@ -113,6 +130,12 @@ export default function AdminInstruments() {
       trainingRequired: i.trainingRequired, imageUrl: i.imageUrl || "",
       description: i.description || "", status: i.status,
       accreditation: i.accreditation || "", industries: i.industries ?? [],
+      netTestHours: i.netTestHours != null ? String(i.netTestHours) : "",
+      maxLengthMm: i.maxSampleSpec?.maxLengthMm != null ? String(i.maxSampleSpec.maxLengthMm) : "",
+      maxWidthMm: i.maxSampleSpec?.maxWidthMm != null ? String(i.maxSampleSpec.maxWidthMm) : "",
+      maxHeightMm: i.maxSampleSpec?.maxHeightMm != null ? String(i.maxSampleSpec.maxHeightMm) : "",
+      maxWeightKg: i.maxSampleSpec?.maxWeightKg != null ? String(i.maxSampleSpec.maxWeightKg) : "",
+      sampleNotes: i.maxSampleSpec?.notes ?? "",
     });
     setModalOpen(true);
   }
@@ -314,6 +337,25 @@ export default function AdminInstruments() {
               <Textarea rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
             </Field>
           </div>
+
+          {/* Sample envelope & test timing — engineering conformance-testing specifics */}
+          <div className="sm:col-span-2 rounded-lg border border-surface-border p-4">
+            <p className="label mb-1">Sample envelope &amp; test timing <span className="font-normal text-ink-faint">· optional</span></p>
+            <p className="mb-3 text-xs text-ink-muted">The largest specimen this setup accepts, and net test hours per cycle (excluding pre/post-test checks). Shown to buyers on the equipment page.</p>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+              <Field label="Max length (mm)"><Input type="number" min={0} value={form.maxLengthMm} onChange={(e) => setForm({ ...form, maxLengthMm: e.target.value })} /></Field>
+              <Field label="Max width (mm)"><Input type="number" min={0} value={form.maxWidthMm} onChange={(e) => setForm({ ...form, maxWidthMm: e.target.value })} /></Field>
+              <Field label="Max height (mm)"><Input type="number" min={0} value={form.maxHeightMm} onChange={(e) => setForm({ ...form, maxHeightMm: e.target.value })} /></Field>
+              <Field label="Max weight (kg)"><Input type="number" min={0} value={form.maxWeightKg} onChange={(e) => setForm({ ...form, maxWeightKg: e.target.value })} /></Field>
+              <Field label="Net test hours"><Input type="number" min={0} step="0.5" value={form.netTestHours} onChange={(e) => setForm({ ...form, netTestHours: e.target.value })} /></Field>
+            </div>
+            <div className="mt-3">
+              <Field label="Sample-handling notes" hint="Optional">
+                <Input value={form.sampleNotes} onChange={(e) => setForm({ ...form, sampleNotes: e.target.value })} placeholder="e.g. Fixturing envelope Ø300 mm; irregular shapes on request" />
+              </Field>
+            </div>
+          </div>
+
           <label className="sm:col-span-2 flex items-center gap-2 text-sm text-ink-soft">
             <input
               type="checkbox" className="h-4 w-4 rounded border-surface-border"

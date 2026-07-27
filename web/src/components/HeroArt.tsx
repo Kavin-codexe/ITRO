@@ -15,12 +15,12 @@ interface Palette {
   cyan: string; body: string; grid: string;
 }
 const LIGHT: Palette = {
-  strong: "#0000ff", mid: "#4d4dff", light: "#8385ff", faint: "#b0b3ff", pale: "#d5d6ff",
-  cyan: "#06b6d4", body: "#ffffff", grid: "#e9edfb",
+  strong: "#0d9488", mid: "#14b8a6", light: "#2dd4bf", faint: "#99f6e4", pale: "#ccfbf1",
+  cyan: "#06b6d4", body: "#ffffff", grid: "#d7f5ef",
 };
 const DARK: Palette = {
-  strong: "#eaf1ff", mid: "#9db9ff", light: "#6f9bff", faint: "#3f5fc4", pale: "#33499e",
-  cyan: "#3ee0ff", body: "#0a1c66", grid: "#4a6bd6",
+  strong: "#ccfbf1", mid: "#5eead4", light: "#2dd4bf", faint: "#0f766e", pale: "#115e59",
+  cyan: "#3ee0ff", body: "#042f2e", grid: "#0f766e",
 };
 
 function Blip({ P, cx, cy, begin = "0s", r = 3 }: { P: Palette; cx: number; cy: number; begin?: string; r?: number }) {

@@ -153,7 +153,7 @@ async function loadBookingInInstitution(id: string, u: AuthUser) {
 bookingsRouter.post(
   "/:id/approve",
   requireAuth,
-  requireRole("LAB_MANAGER", "OPERATOR"),
+  requireRole("INSTITUTION_ADMIN", "LAB_MANAGER", "OPERATOR"),
   async (req, res) => {
     const u = currentUser(req);
     const booking = await loadBookingInInstitution(req.params.id, u);
@@ -170,7 +170,7 @@ bookingsRouter.post(
 bookingsRouter.post(
   "/:id/reject",
   requireAuth,
-  requireRole("LAB_MANAGER", "OPERATOR"),
+  requireRole("INSTITUTION_ADMIN", "LAB_MANAGER", "OPERATOR"),
   async (req, res) => {
     const u = currentUser(req);
     const booking = await loadBookingInInstitution(req.params.id, u);

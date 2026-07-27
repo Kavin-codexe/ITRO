@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Package, Plus, Pencil, Trash2, Layers, Cpu, Search, TrendingDown, X, Cog } from "lucide-react";
 import {
@@ -458,13 +459,10 @@ function TechnologyEditor({ tech, cat, onClose }: { tech: AdminTechnology | "new
 export default function Catalog() {
   const toast = useToast();
   const qc = useQueryClient();
+  const nav = useNavigate();
   const { data: cat, isLoading, isError, error } = useQuery({ queryKey: ["admin-catalog"], queryFn: fetchAdminCatalog });
-  const [editing, setEditing] = useState<AdminPackage | "new" | null>(null);
   const [providerTest, setProviderTest] = useState<AdminTest | null>(null);
   const [industryFilter, setIndustryFilter] = useState<string>("");
-
-  const [editingTest, setEditingTest] = useState<{ id: string } | "new" | null>(null);
-  const [newTestIndustry, setNewTestIndustry] = useState<string>("");
 
   const del = useMutation({
     mutationFn: (id: string) => deletePackage(id),
@@ -496,7 +494,7 @@ export default function Catalog() {
       <PageHeader
         title="Test catalog"
         subtitle="Configure certification packages, their tests, and the provider machines connected to each test. Buyers pick Cheapest/Fastest and the system routes each test to a provider."
-        actions={<Button onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> New package</Button>}
+        actions={<Button onClick={() => nav("/platform/catalog/packages/new")}><Plus className="h-4 w-4" /> New package</Button>}
       />
 
       <RequestsQueue />
@@ -506,18 +504,18 @@ export default function Catalog() {
         <CardBody>
           <h2 className="section-title mb-3 flex items-center gap-2"><Package className="h-4 w-4 text-brand-600" /> Packages ({cat.packages.length})</h2>
           {cat.packages.length === 0 ? (
-            <EmptyState title="No packages yet" description="Create a certification package that bundles related tests." action={<Button onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> New package</Button>} />
+            <EmptyState title="No packages yet" description="Create a certification package that bundles related tests." action={<Button onClick={() => nav("/platform/catalog/packages/new")}><Plus className="h-4 w-4" /> New package</Button>} />
           ) : (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {cat.packages.map((p) => (
                 <div key={p.id} className="rounded-lg border border-surface-border p-4">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <p className="font-semibold text-ink">{p.name}</p>
+                      <button onClick={() => nav(`/platform/catalog/packages/${p.id}`)} className="text-left font-semibold text-ink hover:text-brand-700">{p.name}</button>
                       <p className="text-xs text-ink-faint">{p.industry?.title ?? "-"}</p>
                     </div>
                     <div className="flex gap-1">
-                      <button onClick={() => setEditing(p)} className="rounded p-1.5 text-ink-muted hover:bg-surface-muted hover:text-brand-600"><Pencil className="h-4 w-4" /></button>
+                      <button onClick={() => nav(`/platform/catalog/packages/${p.id}`)} className="rounded p-1.5 text-ink-muted hover:bg-surface-muted hover:text-brand-600"><Pencil className="h-4 w-4" /></button>
                       <button onClick={() => { if (confirm(`Delete package "${p.name}"?`)) del.mutate(p.id); }} className="rounded p-1.5 text-ink-muted hover:bg-surface-muted hover:text-danger"><Trash2 className="h-4 w-4" /></button>
                     </div>
                   </div>
@@ -583,18 +581,18 @@ export default function Catalog() {
               <CardBody>
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <p className="font-semibold text-ink">{ind.title} <span className="text-xs font-normal text-ink-faint">· {ind.tests.length} tests</span></p>
-                  <Button variant="secondary" className="btn-sm" onClick={() => { setNewTestIndustry(ind.slug); setEditingTest("new"); }}><Plus className="h-3.5 w-3.5" /> Test</Button>
+                  <Button variant="secondary" className="btn-sm" onClick={() => nav("/platform/catalog/tests/new")}><Plus className="h-3.5 w-3.5" /> Test</Button>
                 </div>
                 <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                   {ind.tests.map((t) => (
                     <div key={t.id} className="flex items-center justify-between gap-2 rounded-lg border border-surface-border px-3 py-2">
-                      <button onClick={() => setProviderTest(t)} className="min-w-0 flex-1 text-left">
+                      <button onClick={() => nav(`/platform/catalog/tests/${t.id}`)} className="min-w-0 flex-1 text-left">
                         <span className="block truncate text-sm font-medium text-ink hover:text-brand-700">{t.name}</span>
                         <span className="text-xs text-ink-faint">{t.category} · {t.providerCount} prov.</span>
                       </button>
                       <div className="flex shrink-0 items-center gap-0.5">
                         <button onClick={() => setProviderTest(t)} title="Providers" className="rounded p-1.5 text-ink-muted hover:bg-surface-muted hover:text-brand-600"><Cog className="h-4 w-4" /></button>
-                        <button onClick={() => setEditingTest({ id: t.id })} title="Edit test" className="rounded p-1.5 text-ink-muted hover:bg-surface-muted hover:text-brand-600"><Pencil className="h-4 w-4" /></button>
+                        <button onClick={() => nav(`/platform/catalog/tests/${t.id}`)} title="Edit test" className="rounded p-1.5 text-ink-muted hover:bg-surface-muted hover:text-brand-600"><Pencil className="h-4 w-4" /></button>
                         <button onClick={() => { if (confirm(`Delete test "${t.name}"?`)) delTest.mutate(t.id); }} title="Delete test" className="rounded p-1.5 text-ink-muted hover:bg-surface-muted hover:text-danger"><Trash2 className="h-4 w-4" /></button>
                       </div>
                     </div>
@@ -606,9 +604,7 @@ export default function Catalog() {
         </div>
       </div>
 
-      {editing && <PackageEditor pkg={editing} cat={cat} onClose={() => setEditing(null)} />}
       {providerTest && <ProviderManager test={providerTest} cat={cat} onClose={() => setProviderTest(null)} />}
-      {editingTest && <TestEditor target={editingTest} presetIndustry={newTestIndustry} cat={cat} onClose={() => setEditingTest(null)} />}
       {editingTech && <TechnologyEditor tech={editingTech} cat={cat} onClose={() => setEditingTech(null)} />}
     </div>
   );

@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, X, FlaskConical, ShieldCheck, Clock, CheckCircle2, XCircle, Hourglass } from "lucide-react";
 import {
-  fetchProviderCatalog, enrollService, unenrollService, submitTestRequest, fetchMyTestRequests,
+  fetchProviderCatalog, enrollService, unenrollService, offerTest, submitTestRequest, fetchMyTestRequests,
   type ProviderCatalog, type ProvTest, type TestRequestInput,
 } from "@/lib/providerCatalog";
 import { money } from "@/lib/format";
@@ -16,19 +16,33 @@ function EnrollRow({ test, cat }: { test: ProvTest; cat: ProviderCatalog }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [sel, setSel] = useState("");
+  const [showOffer, setShowOffer] = useState(false);
+  const [o, setO] = useState({ name: "", price: "", pricingMode: "FIXED", turnaroundDays: "7", instrumentId: "" });
   const enrolledIds = cat.enrollments.filter((e) => e.testId === test.id).map((e) => e.serviceId);
   const enrolled = cat.myServices.filter((s) => enrolledIds.includes(s.id));
   const available = cat.myServices.filter((s) => !enrolledIds.includes(s.id));
+  const invalidate = () => qc.invalidateQueries({ queryKey: ["provider-catalog"] });
 
   const enroll = useMutation({
     mutationFn: (serviceId: string) => enrollService(test.id, serviceId),
-    onSuccess: () => { toast.push("success", "Enrolled."); setSel(""); qc.invalidateQueries({ queryKey: ["provider-catalog"] }); },
+    onSuccess: () => { toast.push("success", "Enrolled existing service."); setSel(""); invalidate(); },
     onError: (e: any) => toast.push("error", e?.response?.data?.message || "Could not enroll."),
   });
   const remove = useMutation({
     mutationFn: (serviceId: string) => unenrollService(test.id, serviceId),
-    onSuccess: () => { toast.push("success", "Withdrawn."); qc.invalidateQueries({ queryKey: ["provider-catalog"] }); },
+    onSuccess: () => { toast.push("success", "Withdrawn."); invalidate(); },
     onError: (e: any) => toast.push("error", e?.response?.data?.message || "Could not withdraw."),
+  });
+  const offer = useMutation({
+    mutationFn: () => offerTest(test.id, {
+      name: o.name.trim() || undefined,
+      priceIndustry: Number(o.price) || 0,
+      pricingMode: o.pricingMode as "FIXED" | "QUOTE",
+      turnaroundDays: Number(o.turnaroundDays) || 7,
+      instrumentId: o.instrumentId || null,
+    }),
+    onSuccess: () => { toast.push("success", "Test offered — your testing service is live."); setShowOffer(false); setO({ name: "", price: "", pricingMode: "FIXED", turnaroundDays: "7", instrumentId: "" }); invalidate(); },
+    onError: (e: any) => toast.push("error", e?.response?.data?.message || "Could not offer test."),
   });
 
   return (
@@ -50,13 +64,38 @@ function EnrollRow({ test, cat }: { test: ProvTest; cat: ProviderCatalog }) {
           ))}
         </div>
       )}
-      {available.length > 0 && (
-        <div className="mt-2 flex items-center gap-2">
-          <Select value={sel} onChange={(e) => setSel(e.target.value)} className="text-sm">
-            <option value="">Offer one of my services…</option>
-            {available.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.category} · {money(s.priceIndustry)})</option>)}
-          </Select>
-          <Button variant="secondary" className="btn-sm" disabled={!sel} loading={enroll.isPending} onClick={() => enroll.mutate(sel)}>Offer</Button>
+
+      {showOffer ? (
+        <div className="mt-3 rounded-lg border border-brand-200 bg-brand-50/40 p-3">
+          <p className="mb-2 text-xs font-semibold text-ink">Offer this test — set your price &amp; turnaround</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Input value={o.name} onChange={(e) => setO({ ...o, name: e.target.value })} placeholder={`Service name (default: ${test.name})`} />
+            <Select value={o.instrumentId} onChange={(e) => setO({ ...o, instrumentId: e.target.value })}>
+              <option value="">Instrument (optional)</option>
+              {cat.instruments.map((i) => <option key={i.id} value={i.id}>{i.name} ({i.category})</option>)}
+            </Select>
+            <Select value={o.pricingMode} onChange={(e) => setO({ ...o, pricingMode: e.target.value })}>
+              <option value="FIXED">Fixed price</option>
+              <option value="QUOTE">Quote on request</option>
+            </Select>
+            <Input type="number" min={1} value={o.turnaroundDays} onChange={(e) => setO({ ...o, turnaroundDays: e.target.value })} placeholder="Turnaround (days)" />
+            {o.pricingMode === "FIXED" && <Input type="number" min={0} value={o.price} onChange={(e) => setO({ ...o, price: e.target.value })} placeholder="Price (₹)" />}
+          </div>
+          <div className="mt-2 flex justify-end gap-2">
+            <Button variant="secondary" className="btn-sm" onClick={() => setShowOffer(false)}>Cancel</Button>
+            <Button className="btn-sm" loading={offer.isPending} disabled={o.pricingMode === "FIXED" && !o.price} onClick={() => offer.mutate()}>Offer this test</Button>
+          </div>
+        </div>
+      ) : (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Button className="btn-sm" onClick={() => setShowOffer(true)}><Plus className="h-3.5 w-3.5" /> Offer this test</Button>
+          {available.length > 0 && (
+            <>
+              <span className="text-xs text-ink-faint">or</span>
+              <Select value={sel} onChange={(e) => setSel(e.target.value)} className="text-sm"><option value="">use an existing service…</option>{available.map((s) => <option key={s.id} value={s.id}>{s.name} ({money(s.priceIndustry)})</option>)}</Select>
+              <Button variant="secondary" className="btn-sm" disabled={!sel} loading={enroll.isPending} onClick={() => enroll.mutate(sel)}>Enrol</Button>
+            </>
+          )}
         </div>
       )}
     </div>

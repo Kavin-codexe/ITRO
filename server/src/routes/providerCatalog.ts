@@ -36,7 +36,7 @@ providerCatalogRouter.get("/provider/setup", ...providerOnly, async (req, res) =
 // GET /provider/catalog — tests + my services + my current enrolments
 providerCatalogRouter.get("/provider/catalog", ...providerOnly, async (req, res) => {
   const instId = requireInstitutionId(currentUser(req));
-  const [industries, myServices, myLinks] = await Promise.all([
+  const [industries, myServices, myLinks, instruments] = await Promise.all([
     prisma.industry.findMany({
       where: { isActive: true },
       orderBy: { order: "asc" },
@@ -47,8 +47,9 @@ providerCatalogRouter.get("/provider/catalog", ...providerOnly, async (req, res)
     }),
     prisma.service.findMany({ where: { institutionId: instId, isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, category: true, priceIndustry: true } }),
     prisma.testProvider.findMany({ where: { service: { institutionId: instId } }, select: { testId: true, serviceId: true } }),
+    prisma.instrument.findMany({ where: { facility: { institutionId: instId } }, orderBy: { name: "asc" }, select: { id: true, name: true, category: true } }),
   ]);
-  res.json({ industries, myServices, enrollments: myLinks });
+  res.json({ industries, myServices, enrollments: myLinks, instruments });
 });
 
 // POST /provider/tests/:testId/enroll — offer one of MY services against a test
@@ -76,6 +77,47 @@ providerCatalogRouter.delete("/provider/tests/:testId/enroll/:serviceId", ...pro
   await prisma.testProvider.deleteMany({ where: { testId: req.params.testId, serviceId: req.params.serviceId } });
   await prisma.auditLog.create({ data: { userId: u.id, action: "unenroll", entity: "TestDefinition", entityId: req.params.testId, meta: { serviceId: req.params.serviceId } } });
   res.json({ ok: true });
+});
+
+// POST /provider/tests/:testId/offer — CATALOG-FIRST: create a testing service for
+// this lab AND enrol it against the catalog test in one step.
+const offerSchema = z.object({
+  name: z.string().optional(),
+  priceIndustry: z.number().nonnegative(),
+  pricingMode: z.enum(["QUOTE", "FIXED"]).default("FIXED"),
+  turnaroundDays: z.number().int().positive().default(7),
+  instrumentId: z.string().optional().nullable(),
+  rushDays: z.number().int().positive().nullable().optional(),
+  rushSurchargePct: z.number().min(0).max(500).nullable().optional(),
+});
+providerCatalogRouter.post("/provider/tests/:testId/offer", ...providerOnly, async (req, res) => {
+  const u = currentUser(req);
+  const instId = requireInstitutionId(u);
+  const test = await prisma.testDefinition.findUnique({ where: { id: req.params.testId } });
+  if (!test) throw new AppError(404, "Test not found");
+  const body = offerSchema.parse(req.body);
+  if (body.instrumentId) {
+    const inst = await prisma.instrument.findUnique({ where: { id: body.instrumentId }, include: { facility: true } });
+    if (!inst || inst.facility.institutionId !== instId) throw new AppError(403, "Instrument belongs to another lab");
+  }
+  const service = await prisma.service.create({
+    data: {
+      institutionId: instId,
+      name: body.name?.trim() || test.name,
+      category: test.category,
+      description: test.summary ?? test.description ?? null,
+      turnaroundDays: body.turnaroundDays,
+      priceInternal: body.priceIndustry, priceAcademic: body.priceIndustry, priceIndustry: body.priceIndustry,
+      pricingMode: body.pricingMode,
+      accreditation: test.accreditation,
+      instrumentId: body.instrumentId ?? null,
+      rushDays: body.rushDays ?? null, rushSurchargePct: body.rushSurchargePct ?? null,
+      isActive: true,
+    },
+  });
+  const link = await prisma.testProvider.create({ data: { testId: test.id, serviceId: service.id } });
+  await prisma.auditLog.create({ data: { userId: u.id, action: "offer-test", entity: "TestDefinition", entityId: test.id, meta: { serviceId: service.id } } });
+  res.status(201).json({ service, link });
 });
 
 const requestSchema = z.object({

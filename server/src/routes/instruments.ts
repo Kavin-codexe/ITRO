@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { AppError, paginate, pageResult, strParam } from "../http";
 import { requireAuth, requireRole, currentUser } from "../middleware/auth";
@@ -61,11 +62,17 @@ instrumentsRouter.get("/public/:id", async (req, res) => {
           unitLabel: true,
           setupFee: true,
           minCharge: true,
+          testProviders: { select: { test: { select: { id: true, slug: true, name: true, category: true, accreditation: true } } } },
         },
       },
     },
   });
   if (!inst) throw new AppError(404, "Instrument not found");
+
+  // Distinct catalog tests performable on this instrument (via its services' enrolments).
+  const perfMap = new Map<string, { id: string; slug: string; name: string; category: string; accreditation: string | null }>();
+  for (const svc of inst.services) for (const tp of (svc as any).testProviders ?? []) if (tp.test) perfMap.set(tp.test.id, tp.test);
+  const performableTests = [...perfMap.values()];
 
   const institution = inst.facility.institution;
   if (!institution.isPublished || !institution.onExchange) {
@@ -143,6 +150,8 @@ instrumentsRouter.get("/public/:id", async (req, res) => {
     industries: inst.industries,
     hourlyRate: inst.hourlyRate,
     trainingRequired: inst.trainingRequired,
+    maxSampleSpec: inst.maxSampleSpec ?? null,
+    netTestHours: inst.netTestHours,
     lastCalibratedAt: inst.lastCalibratedAt,
     nextCalibrationAt: inst.nextCalibrationAt,
     calibrationDueSoon,
@@ -165,6 +174,7 @@ instrumentsRouter.get("/public/:id", async (req, res) => {
       accreditations: institution.accreditations,
     },
     services: inst.services,
+    performableTests,
   });
 });
 
@@ -249,6 +259,8 @@ const createSchema = z.object({
   industries: z.array(z.string()).optional(),
   hourlyRate: z.number().optional(),
   trainingRequired: z.boolean().optional(),
+  maxSampleSpec: z.any().optional(),
+  netTestHours: z.number().min(0).nullable().optional(),
   lastCalibratedAt: z.string().datetime().optional(),
   nextCalibrationAt: z.string().datetime().optional(),
   ...capacityFields,
@@ -275,6 +287,8 @@ instrumentsRouter.post(
     const inst = await prisma.instrument.create({
       data: {
         ...body,
+        // Prisma rejects literal null for Json? fields — omit when empty (column defaults to null).
+        maxSampleSpec: body.maxSampleSpec ?? undefined,
         lastCalibratedAt: body.lastCalibratedAt ? new Date(body.lastCalibratedAt) : undefined,
         nextCalibrationAt: body.nextCalibrationAt ? new Date(body.nextCalibrationAt) : undefined,
       },
@@ -309,6 +323,8 @@ instrumentsRouter.patch(
       where: { id: inst.id },
       data: {
         ...body,
+        // null clears the column (Prisma.DbNull); undefined leaves it untouched.
+        maxSampleSpec: body.maxSampleSpec === undefined ? undefined : (body.maxSampleSpec === null ? Prisma.DbNull : body.maxSampleSpec),
         lastCalibratedAt: body.lastCalibratedAt ? new Date(body.lastCalibratedAt) : undefined,
         nextCalibrationAt: body.nextCalibrationAt ? new Date(body.nextCalibrationAt) : undefined,
       },

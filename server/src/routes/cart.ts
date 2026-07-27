@@ -20,6 +20,7 @@ const cartInclude = {
     orderBy: { createdAt: "asc" as const },
     include: lineInclude,
   },
+  samples: { orderBy: { createdAt: "asc" as const } },
 };
 
 /** Find the buyer's OPEN parent Order (the cart), if any. */
@@ -28,6 +29,36 @@ async function findOpenCart(buyerId: string) {
     where: { buyerId, status: "OPEN" },
     include: cartInclude,
   });
+}
+
+/**
+ * Config-driven sample requirements for a cart: maps each line's Service to its
+ * linked TestDefinition (via TestProvider) and reads the provider-configured
+ * sample rules. Falls back to 1 generic sample for non-test services.
+ */
+async function cartSampleRequirements(cart: NonNullable<Awaited<ReturnType<typeof findOpenCart>>>) {
+  const serviceIds = [...new Set(cart.lines.map((l) => l.serviceId))];
+  const links = serviceIds.length
+    ? await prisma.testProvider.findMany({ where: { serviceId: { in: serviceIds } }, include: { test: true } })
+    : [];
+  const testByService = new Map<string, (typeof links)[number]["test"]>();
+  for (const lk of links) if (!testByService.has(lk.serviceId)) testByService.set(lk.serviceId, lk.test);
+
+  const items = cart.lines.map((l) => {
+    const t = testByService.get(l.serviceId);
+    return {
+      lineId: l.id,
+      service: l.service.name,
+      provider: l.institution.name,
+      samplesRequired: t?.samplesRequired ?? 1,
+      sampleSpec: t?.sampleRequirements ?? l.sampleDetails ?? null,
+      destructive: t?.sampleDestructive ?? false,
+      returned: t?.sampleReturned ?? false,
+      deliverables: t?.deliverables ?? [],
+    };
+  });
+  const totalSamples = items.reduce((n, i) => n + (i.samplesRequired || 0), 0);
+  return { items, totalSamples };
 }
 
 // Every cart endpoint is buyer-scoped (applied per-route: this router is mounted at "/").
@@ -40,9 +71,18 @@ cartRouter.get("/cart", ...buyerOnly, async (req, res) => {
   res.json(cart ?? { id: null, code: null, status: "OPEN", lines: [], subtotal: 0, platformFee: 0, taxAmount: 0, total: 0, currency: "INR" });
 });
 
+// GET /cart/requirements — what samples/deliverables the current cart needs
+cartRouter.get("/cart/requirements", ...buyerOnly, async (req, res) => {
+  const u = currentUser(req);
+  const cart = await findOpenCart(u.id);
+  if (!cart || cart.lines.length === 0) return res.json({ items: [], totalSamples: 0 });
+  res.json(await cartSampleRequirements(cart));
+});
+
 const addSchema = z.object({
   serviceId: z.string().min(1),
   quantity: z.number().int().positive().optional(),
+  expedited: z.boolean().optional(),
   sampleDetails: z.string().optional(),
   requirements: z.string().optional(),
 });
@@ -60,6 +100,9 @@ cartRouter.post("/cart/items", ...buyerOnly, async (req, res) => {
   if (!service.isActive) throw new AppError(400, "Service is not available");
 
   const quantity = body.quantity ?? 1;
+  // Expedited tier: only when the buyer opted in and the service offers a rush option.
+  const expedited = !!body.expedited && service.rushDays != null && service.rushSurchargePct != null;
+  const rushFactor = expedited ? 1 + (service.rushSurchargePct as number) / 100 : 1;
 
   // Ensure an OPEN cart exists.
   let cart = await prisma.order.findFirst({ where: { buyerId: u.id, status: "OPEN" } });
@@ -80,7 +123,7 @@ cartRouter.post("/cart/items", ...buyerOnly, async (req, res) => {
   let buyerAmount: number | null = null;
   if (service.pricingMode === "FIXED") {
     const fee = await resolveFee(service.institution);
-    const bd = computeBreakdown(service.priceIndustry * quantity, fee);
+    const bd = computeBreakdown(service.priceIndustry * quantity * rushFactor, fee);
     providerAmount = bd.providerAmount;
     platformFeeAmount = bd.platformFeeAmount;
     buyerAmount = bd.buyerAmount;
@@ -96,6 +139,7 @@ cartRouter.post("/cart/items", ...buyerOnly, async (req, res) => {
       status: "DRAFT",
       tier: "INDUSTRY",
       quantity,
+      expedited,
       sampleDetails: body.sampleDetails,
       requirements: body.requirements,
       providerAmount,
@@ -204,7 +248,8 @@ cartRouter.patch("/cart/items/:lineId", ...buyerOnly, async (req, res) => {
   const data: Record<string, unknown> = { quantity: body.quantity };
   if (line.service.pricingMode === "FIXED") {
     const fee = await resolveFee(line.service.institution);
-    const bd = computeBreakdown(line.service.priceIndustry * body.quantity, fee);
+    const rushFactor = line.expedited && line.service.rushSurchargePct != null ? 1 + line.service.rushSurchargePct / 100 : 1;
+    const bd = computeBreakdown(line.service.priceIndustry * body.quantity * rushFactor, fee);
     data.providerAmount = bd.providerAmount;
     data.platformFeeAmount = bd.platformFeeAmount;
     data.buyerAmount = bd.buyerAmount;
@@ -232,9 +277,20 @@ cartRouter.delete("/cart/items/:lineId", ...buyerOnly, async (req, res) => {
   res.json(full ?? { id: null, code: null, status: "OPEN", lines: [], subtotal: 0, platformFee: 0, taxAmount: 0, total: 0, currency: "INR" });
 });
 
+const checkoutSchema = z.object({
+  samples: z.array(z.object({
+    label: z.string().min(1),
+    description: z.string().optional(),
+    quantity: z.number().int().positive().optional(),
+    condition: z.string().optional(),
+  })).optional(),
+  shippingNote: z.string().optional(),
+});
+
 // POST /cart/checkout — finalize the OPEN order into a placed Order
 cartRouter.post("/cart/checkout", ...buyerOnly, async (req, res) => {
   const u = currentUser(req);
+  const body = checkoutSchema.parse(req.body ?? {});
   const cart = await findOpenCart(u.id);
   if (!cart || cart.lines.length === 0) throw new AppError(400, "Cart is empty");
 
@@ -305,10 +361,23 @@ cartRouter.post("/cart/checkout", ...buyerOnly, async (req, res) => {
       }
     }
 
+    // Persist the buyer's declared samples (structured, config-driven at the UI).
+    if (body.samples && body.samples.length > 0) {
+      await tx.orderSample.createMany({
+        data: body.samples.map((s) => ({
+          orderId: cart.id,
+          label: s.label,
+          description: s.description ?? null,
+          quantity: s.quantity ?? 1,
+          condition: s.condition ?? null,
+        })),
+      });
+    }
+
     const total = subtotal + taxAmount;
     const placed = await tx.order.update({
       where: { id: cart.id },
-      data: { status: "PLACED", subtotal, platformFee, taxAmount, total },
+      data: { status: "PLACED", subtotal, platformFee, taxAmount, total, shippingNote: body.shippingNote ?? null },
       include: cartInclude,
     });
     return placed;

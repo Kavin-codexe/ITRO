@@ -4,7 +4,7 @@
 @tailwind utilities;
 
 :root {
-  --brand: #0000ff; /* pure blue */
+  --brand: #0d9488; /* teal */
 }
 
 html, body, #root { height: 100%; }
@@ -19,7 +19,8 @@ body {
     @apply inline-flex items-center justify-center gap-2 rounded-lg text-sm font-semibold
            transition-all duration-150 focus:outline-none focus-visible:shadow-focus disabled:opacity-50 disabled:pointer-events-none;
   }
-  .btn-primary { @apply btn bg-brand-600 text-white px-4 py-2.5 hover:bg-brand-700 shadow-sm; }
+  /* Primary CTA uses the orange accent; teal carries links, icons, headings. */
+  .btn-primary { @apply btn bg-orange-500 text-white px-4 py-2.5 hover:bg-orange-600 shadow-sm; }
   .btn-secondary { @apply btn bg-white text-ink-soft px-4 py-2.5 border border-surface-border hover:bg-surface-muted; }
   .btn-ghost { @apply btn text-ink-soft px-3 py-2 hover:bg-surface-muted; }
   .btn-danger { @apply btn bg-danger text-white px-4 py-2.5 hover:brightness-95; }

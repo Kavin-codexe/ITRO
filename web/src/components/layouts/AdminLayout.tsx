@@ -27,9 +27,9 @@ const groups: NavGroup[] = [
     items: [
       { to: "/admin/facilities", label: "Facilities", icon: Building2 },
       { to: "/admin/instruments", label: "Instruments", icon: Microscope },
-      { to: "/admin/services", label: "Services", icon: Package },
+      { to: "/admin/services", label: "Testing services", icon: Package },
       { to: "/admin/experts", label: "Skilled Resources", icon: UserCog },
-      { to: "/admin/catalog", label: "Test Enrolment", icon: ListChecks },
+      { to: "/admin/catalog", label: "Test catalog & offers", icon: ListChecks },
     ],
   },
   {

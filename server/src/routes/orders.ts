@@ -206,6 +206,7 @@ ordersRouter.get("/:id", requireAuth, async (req, res) => {
             messages: { orderBy: { createdAt: "asc" } },
           },
         },
+        samples: { orderBy: { createdAt: "asc" } },
       },
     });
     if (parent && parent.buyerId === u.id) {
@@ -392,7 +393,7 @@ ordersRouter.post(
 ordersRouter.post(
   "/:id/sample-received",
   requireAuth,
-  requireRole("LAB_MANAGER", "OPERATOR"),
+  requireRole("INSTITUTION_ADMIN", "LAB_MANAGER", "OPERATOR"),
   async (req, res) => {
     const u = currentUser(req);
     const { order, isInstitution } = await loadOrderForActor(req.params.id, u);
@@ -418,7 +419,7 @@ const reportSchema = z.object({ reportUrl: z.string().min(1) });
 ordersRouter.post(
   "/:id/report",
   requireAuth,
-  requireRole("LAB_MANAGER", "OPERATOR"),
+  requireRole("INSTITUTION_ADMIN", "LAB_MANAGER", "OPERATOR"),
   async (req, res) => {
     const u = currentUser(req);
     const { order, isInstitution } = await loadOrderForActor(req.params.id, u);

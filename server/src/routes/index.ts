@@ -19,6 +19,8 @@ import { platformRouter } from "./platform";
 import { cartRouter } from "./cart";
 import { industriesRouter } from "./industries";
 import { providerCatalogRouter } from "./providerCatalog";
+import { searchRouter } from "./search";
+import { paymentsRouter } from "./payments";
 
 export const apiRouter = Router();
 
@@ -28,6 +30,8 @@ apiRouter.use("/", uploadsRouter);
 apiRouter.use("/", cartRouter);
 apiRouter.use("/", industriesRouter);
 apiRouter.use("/", providerCatalogRouter);
+apiRouter.use("/", searchRouter);
+apiRouter.use("/", paymentsRouter);
 
 apiRouter.use("/auth", authRouter);
 apiRouter.use("/config", configRouter);

@@ -5,6 +5,8 @@ import { AppError, paginate, pageResult, strParam } from "../http";
 import { requireAuth, requireRole, currentUser } from "../middleware/auth";
 import { getGlobalSetting } from "../lib/pricing";
 import { hashPassword } from "../lib/tokens";
+import { quotePackage } from "../lib/routing";
+import { getIntegrationConfig } from "../lib/integrations";
 
 export const platformRouter = Router();
 
@@ -24,6 +26,43 @@ platformRouter.use((req, _res, next) => {
 platformRouter.get("/fee-config", async (_req, res) => {
   const setting = await getGlobalSetting();
   res.json(setting);
+});
+
+// ------------------------------------------------------------------
+// Integrations config (payment gateway + notifications)
+// Secrets are never returned; the UI only sees whether they are set.
+// ------------------------------------------------------------------
+platformRouter.get("/integrations", async (_req, res) => {
+  const c = await getIntegrationConfig();
+  res.json({
+    razorpayEnabled: c.razorpayEnabled, razorpayKeyId: c.razorpayKeyId ?? "", hasRazorpaySecret: !!c.razorpayKeySecret,
+    emailEnabled: c.emailEnabled, smtpHost: c.smtpHost ?? "", smtpPort: c.smtpPort ?? 587, smtpUser: c.smtpUser ?? "", emailFrom: c.emailFrom ?? "", hasSmtpPass: !!c.smtpPass,
+    whatsappEnabled: c.whatsappEnabled, twilioSid: c.twilioSid ?? "", twilioFrom: c.twilioFrom ?? "", hasTwilioToken: !!c.twilioToken,
+  });
+});
+
+const integrationsSchema = z.object({
+  razorpayEnabled: z.boolean().optional(),
+  razorpayKeyId: z.string().optional(),
+  razorpayKeySecret: z.string().optional(),
+  emailEnabled: z.boolean().optional(),
+  smtpHost: z.string().optional(), smtpPort: z.number().int().optional().nullable(), smtpUser: z.string().optional(), smtpPass: z.string().optional(), emailFrom: z.string().optional(),
+  whatsappEnabled: z.boolean().optional(),
+  twilioSid: z.string().optional(), twilioToken: z.string().optional(), twilioFrom: z.string().optional(),
+});
+platformRouter.patch("/integrations", async (req, res) => {
+  const u = currentUser(req);
+  const b = integrationsSchema.parse(req.body);
+  const data: Record<string, unknown> = {};
+  const nonSecret: (keyof typeof b)[] = ["razorpayEnabled", "razorpayKeyId", "emailEnabled", "smtpHost", "smtpPort", "smtpUser", "emailFrom", "whatsappEnabled", "twilioSid", "twilioFrom"];
+  for (const k of nonSecret) if (b[k] !== undefined) data[k] = b[k] === "" ? null : b[k];
+  // Secrets: only overwrite when a non-empty value is provided (blank keeps the stored value).
+  if (b.razorpayKeySecret) data.razorpayKeySecret = b.razorpayKeySecret;
+  if (b.smtpPass) data.smtpPass = b.smtpPass;
+  if (b.twilioToken) data.twilioToken = b.twilioToken;
+  await prisma.platformSetting.upsert({ where: { id: "global" }, update: data, create: { id: "global", ...data } });
+  await prisma.auditLog.create({ data: { userId: u.id, action: "update", entity: "Integrations", entityId: "global" } });
+  res.json({ ok: true });
 });
 
 const feeConfigSchema = z.object({
@@ -543,6 +582,34 @@ function buildPackageItems(testIds: string[], sampleFlow: string) {
   }));
 }
 
+// GET /platform/packages/:id — full package detail (config + sequenced items)
+platformRouter.get("/packages/:id", async (req, res) => {
+  const p = await prisma.testPackage.findUnique({
+    where: { id: req.params.id },
+    include: {
+      industry: { select: { slug: true, title: true } },
+      items: { orderBy: { sequence: "asc" }, include: { test: { select: { id: true, slug: true, name: true, category: true } } } },
+    },
+  });
+  if (!p) throw new AppError(404, "Package not found");
+  res.json({
+    id: p.id, slug: p.slug, name: p.name, summary: p.summary, description: p.description,
+    pricingMode: p.pricingMode, fixedPrice: p.fixedPrice, discountPct: p.discountPct,
+    accreditation: p.accreditation, sampleFlow: p.sampleFlow, isActive: p.isActive,
+    industry: p.industry, industrySlug: p.industry?.slug ?? null,
+    testIds: p.items.map((it) => it.testId),
+    items: p.items.map((it) => ({ testId: it.testId, sequence: it.sequence, optional: it.optional, dependsOnTestId: it.dependsOnTestId, test: it.test })),
+  });
+});
+
+// GET /platform/packages/:id/insights — live routing & price preview
+platformRouter.get("/packages/:id/insights", async (req, res) => {
+  const p = await prisma.testPackage.findUnique({ where: { id: req.params.id }, select: { slug: true } });
+  if (!p) throw new AppError(404, "Package not found");
+  const quote = await quotePackage(p.slug, { strategy: "BALANCED" });
+  res.json(quote ?? { items: [], bundlePrice: 0, gross: 0, savings: 0, discountPct: 0, currency: "INR", pricingMode: "DYNAMIC" });
+});
+
 // POST /platform/packages — create a package
 platformRouter.post("/packages", async (req, res) => {
   const u = currentUser(req);
@@ -657,6 +724,7 @@ const testSchema = z.object({
   industrySlug: z.string().min(1),
   category: z.string().min(1),
   summary: z.string().optional().nullable(),
+  purpose: z.string().optional().nullable(),
   description: z.string().optional().nullable(),
   standardCodes: z.array(z.string()).default([]),
   sampleRequirements: z.string().optional().nullable(),
@@ -664,6 +732,15 @@ const testSchema = z.object({
   sampleDestructive: z.boolean().optional(),
   sampleReturned: z.boolean().optional(),
   deliverables: z.array(z.string()).optional(),
+  conformanceRows: z.array(z.object({
+    standard: z.string().optional().default(""),
+    clause: z.string().optional().default(""),
+    testNo: z.string().optional().default(""),
+    condition: z.string().optional().default(""),
+    severity: z.string().optional().default(""),
+  })).optional(),
+  fixturesRequired: z.array(z.string()).optional(),
+  severityNotes: z.string().optional().nullable(),
   turnaroundDays: z.number().int().positive().default(7),
   accreditation: z.string().optional().nullable(),
   isActive: z.boolean().optional(),
@@ -686,14 +763,80 @@ platformRouter.get("/tests/:id", async (req, res) => {
   if (!test) throw new AppError(404, "Test not found");
   res.json({
     id: test.id, slug: test.slug, name: test.name, category: test.category,
-    industrySlug: test.industry.slug, summary: test.summary, description: test.description,
+    industrySlug: test.industry.slug, summary: test.summary, purpose: test.purpose, description: test.description,
     standardCodes: test.standardCodes, sampleRequirements: test.sampleRequirements,
     samplesRequired: test.samplesRequired, sampleDestructive: test.sampleDestructive,
     sampleReturned: test.sampleReturned, deliverables: test.deliverables,
+    conformanceRows: (test.conformanceRows ?? []) as unknown,
+    fixturesRequired: test.fixturesRequired, severityNotes: test.severityNotes,
     turnaroundDays: test.turnaroundDays, accreditation: test.accreditation, isActive: test.isActive,
     procedures: test.procedures.map((p) => ({ title: p.title, detail: p.detail })),
     forms: test.forms.map((f) => ({ name: f.name, description: f.description, required: f.required })),
     providerServiceIds: test.providers.map((p) => p.serviceId),
+  });
+});
+
+// GET /platform/tests/:id/insights — operational 360: demand, pricing, equipment, buyers, packages
+platformRouter.get("/tests/:id/insights", async (req, res) => {
+  const test = await prisma.testDefinition.findUnique({
+    where: { id: req.params.id },
+    include: {
+      industry: { select: { slug: true, title: true } },
+      providers: { include: {
+        service: { select: {
+          id: true, name: true, priceIndustry: true, turnaroundDays: true, pricingMode: true,
+          institution: { select: { id: true, slug: true, name: true } },
+          instrument: { select: { id: true, name: true, category: true } },
+        } },
+      } },
+      packageItems: { include: { package: { select: { id: true, slug: true, name: true } } } },
+    },
+  });
+  if (!test) throw new AppError(404, "Test not found");
+
+  const serviceIds = test.providers.map((p) => p.serviceId);
+  const [byStatus, recent] = await Promise.all([
+    serviceIds.length ? prisma.serviceOrder.groupBy({ by: ["status"], where: { serviceId: { in: serviceIds } }, _count: { _all: true } }) : Promise.resolve([]),
+    serviceIds.length ? prisma.serviceOrder.findMany({
+      where: { serviceId: { in: serviceIds } },
+      orderBy: { createdAt: "desc" }, take: 8,
+      select: {
+        id: true, code: true, status: true, quotedPrice: true, buyerAmount: true, createdAt: true,
+        buyer: { select: { id: true, name: true, orgName: true } },
+        institution: { select: { id: true, slug: true, name: true } },
+        service: { select: { name: true } },
+      },
+    }) : Promise.resolve([]),
+  ]);
+
+  const counts: Record<string, number> = {};
+  let total = 0, completed = 0, active = 0;
+  const idleStatuses = ["DRAFT", "CANCELLED", "QUOTE_REJECTED"];
+  for (const g of byStatus) {
+    counts[g.status] = g._count._all; total += g._count._all;
+    if (g.status === "COMPLETED") completed += g._count._all;
+    else if (!idleStatuses.includes(g.status)) active += g._count._all;
+  }
+
+  const prices = test.providers.map((p) => p.priceOverride ?? p.service.priceIndustry).filter((n) => n > 0);
+  const turns = test.providers.map((p) => p.service.turnaroundDays);
+
+  res.json({
+    industry: test.industry,
+    providers: test.providers.map((p) => ({
+      serviceId: p.serviceId, serviceName: p.service.name,
+      price: p.priceOverride ?? p.service.priceIndustry,
+      turnaroundDays: p.service.turnaroundDays, pricingMode: p.service.pricingMode,
+      institution: p.service.institution, instrument: p.service.instrument,
+    })),
+    priceRange: prices.length ? { min: Math.min(...prices), max: Math.max(...prices), avg: Math.round(prices.reduce((a, b) => a + b, 0) / prices.length) } : null,
+    turnaroundRange: turns.length ? { min: Math.min(...turns), max: Math.max(...turns) } : null,
+    orders: { total, completed, active, byStatus: counts },
+    recentOrders: recent.map((o) => ({
+      id: o.id, code: o.code, status: o.status, amount: o.buyerAmount ?? o.quotedPrice, createdAt: o.createdAt,
+      buyer: o.buyer, lab: o.institution, service: o.service.name,
+    })),
+    packages: test.packageItems.map((pi) => pi.package),
   });
 });
 
@@ -709,10 +852,12 @@ platformRouter.post("/tests", async (req, res) => {
   const test = await prisma.testDefinition.create({
     data: {
       slug, industryId: industry.id, name: body.name, category: body.category,
-      summary: body.summary ?? null, description: body.description ?? null,
+      summary: body.summary ?? null, purpose: body.purpose ?? null, description: body.description ?? null,
       standardCodes: body.standardCodes, sampleRequirements: body.sampleRequirements ?? null,
       samplesRequired: body.samplesRequired ?? 1, sampleDestructive: body.sampleDestructive ?? false,
       sampleReturned: body.sampleReturned ?? false, deliverables: body.deliverables ?? [],
+      conformanceRows: (body.conformanceRows ?? []) as object,
+      fixturesRequired: body.fixturesRequired ?? [], severityNotes: body.severityNotes ?? null,
       turnaroundDays: body.turnaroundDays, accreditation: body.accreditation ?? null, order,
       procedures: { create: (body.procedures ?? []).map((p, i) => ({ stepNo: i + 1, title: p.title, detail: p.detail ?? null })) },
       forms: { create: (body.forms ?? []).map((f) => ({ name: f.name, description: f.description ?? null, required: f.required ?? false })) },
@@ -739,6 +884,7 @@ platformRouter.patch("/tests/:id", async (req, res) => {
     data.industryId = ind.id;
   }
   if (body.summary !== undefined) data.summary = body.summary;
+  if (body.purpose !== undefined) data.purpose = body.purpose;
   if (body.description !== undefined) data.description = body.description;
   if (body.standardCodes !== undefined) data.standardCodes = body.standardCodes;
   if (body.sampleRequirements !== undefined) data.sampleRequirements = body.sampleRequirements;
@@ -746,6 +892,9 @@ platformRouter.patch("/tests/:id", async (req, res) => {
   if (body.sampleDestructive !== undefined) data.sampleDestructive = body.sampleDestructive;
   if (body.sampleReturned !== undefined) data.sampleReturned = body.sampleReturned;
   if (body.deliverables !== undefined) data.deliverables = body.deliverables;
+  if (body.conformanceRows !== undefined) data.conformanceRows = body.conformanceRows as object;
+  if (body.fixturesRequired !== undefined) data.fixturesRequired = body.fixturesRequired;
+  if (body.severityNotes !== undefined) data.severityNotes = body.severityNotes;
   if (body.turnaroundDays !== undefined) data.turnaroundDays = body.turnaroundDays;
   if (body.accreditation !== undefined) data.accreditation = body.accreditation;
   if (body.isActive !== undefined) data.isActive = body.isActive;
