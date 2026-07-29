@@ -203,6 +203,11 @@ pipeline {
             }
             steps {
                 sh """
+                    # npm workspaces hoist deps + the lock file to the repo root, so the
+                    # root package.json/package-lock.json must ship too — not just server/ —
+                    # or `npm ci` at DEPLOY_PATH root goes stale against server's deps.
+                    rsync -az package.json package-lock.json ubuntu@${env.DEPLOY_HOST}:${env.DEPLOY_PATH}/
+
                     rsync -az \
                       --exclude 'node_modules' \
                       --exclude '.env' \
