@@ -1,14 +1,17 @@
 import { Router } from "express";
 import multer from "multer";
 import path from "path";
+import fs from "fs";
 import crypto from "crypto";
 import { AppError } from "../http";
 import { requireAuth, requireRole, currentUser } from "../middleware/auth";
-import { env } from "../env";
 
 export const uploadsRouter = Router();
 
 const UPLOAD_DIR = path.join(process.cwd(), "uploads");
+// Ensure the upload directory exists — on a fresh production host it won't, and
+// multer's diskStorage throws ENOENT on every upload if the folder is missing.
+fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => {
@@ -52,7 +55,10 @@ uploadsRouter.post(
   async (req, res) => {
     const u = currentUser(req);
     if (!req.file) throw new AppError(400, "No file uploaded (field name must be 'file')");
-    const url = `${env.publicApiUrl}/uploads/${req.file.filename}`;
+    // Relative path — resolves against the page origin, so it works on any host
+    // (dev via Vite proxy, prod via nginx /uploads proxy). Absolute localhost URLs
+    // break on mixed-content HTTPS pages and on any host other than the uploader's.
+    const url = `/uploads/${req.file.filename}`;
     void u;
     res.status(201).json({ url });
   }

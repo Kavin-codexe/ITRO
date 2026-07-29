@@ -72,6 +72,8 @@ import PlatformCatalog from "@/pages/platform/Catalog";
 import PlatformTestDetail from "@/pages/platform/TestDetail";
 import PlatformPackageDetail from "@/pages/platform/PackageDetail";
 import PlatformIntegrations from "@/pages/platform/Integrations";
+import Discounts from "@/pages/Discounts";
+import AdminBundles from "@/pages/admin/Bundles";
 
 export default function App() {
   return (
@@ -139,6 +141,8 @@ export default function App() {
         <Route path="services/:id" element={<AdminServiceDetail />} />
         <Route path="experts" element={<AdminExperts />} />
         <Route path="catalog" element={<AdminCatalog />} />
+        <Route path="bundles" element={<AdminBundles />} />
+        <Route path="discounts" element={<Discounts />} />
         <Route path="invoices" element={<AdminInvoices />} />
         <Route path="users" element={<AdminUsers />} />
         <Route path="settings" element={<AdminSettings />} />
@@ -178,6 +182,7 @@ export default function App() {
         <Route path="catalog/tests/:id" element={<PlatformTestDetail />} />
         <Route path="catalog/packages/:id" element={<PlatformPackageDetail />} />
         <Route path="fee-config" element={<PlatformFeeSettings />} />
+        <Route path="discounts" element={<Discounts />} />
         <Route path="integrations" element={<PlatformIntegrations />} />
       </Route>
 

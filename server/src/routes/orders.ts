@@ -263,6 +263,7 @@ ordersRouter.post("/", requireAuth, requireRole("INDUSTRY_BUYER"), async (req, r
 const quoteSchema = z.object({
   quotedPrice: z.number().positive(),
   slaDays: z.number().int().positive(),
+  discountPct: z.number().min(0).max(100).optional(), // provider discount on this quote (fee-on-discounted)
 });
 
 // POST /orders/:id/quote — institution issues quote
@@ -278,8 +279,11 @@ ordersRouter.post(
     const body = quoteSchema.parse(req.body);
 
     // The provider quotes their price; the platform fee is applied so buyerAmount is fee-inclusive.
+    // An optional quote discount reduces the provider price (fee-on-discounted).
     const fee = await resolveFee(order.institution);
-    const bd = computeBreakdown(body.quotedPrice, fee);
+    const disc = body.discountPct ?? 0;
+    const bd = computeBreakdown(Math.round(body.quotedPrice * (1 - disc / 100)), fee);
+    const listPrice = disc > 0 ? computeBreakdown(body.quotedPrice, fee).buyerAmount : null;
 
     const updated = await prisma.serviceOrder.update({
       where: { id: order.id },
@@ -290,9 +294,10 @@ ordersRouter.post(
         providerAmount: bd.providerAmount,
         platformFeeAmount: bd.platformFeeAmount,
         buyerAmount: bd.buyerAmount,
+        listPrice,
       },
     });
-    await addEvent(order.id, "status", `Quote issued: ${bd.buyerAmount} (SLA ${body.slaDays}d)`, u.id);
+    await addEvent(order.id, "status", disc > 0 ? `Quote issued: ${bd.buyerAmount} (${disc}% off; SLA ${body.slaDays}d)` : `Quote issued: ${bd.buyerAmount} (SLA ${body.slaDays}d)`, u.id);
     await prisma.auditLog.create({
       data: { userId: u.id, action: "quote", entity: "ServiceOrder", entityId: order.id, meta: body },
     });

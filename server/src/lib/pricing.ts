@@ -89,13 +89,21 @@ export function computeBreakdown(providerPrice: number, fee: Fee): Breakdown {
  * Uses priceIndustry as the provider base. Returns the service enriched with
  * `buyerPrice`; `pricingMode` is already on the service.
  */
+/** Provider base price after a standing service-level discount (fee-on-discounted). */
+export function discountedBase(priceIndustry: number, discountPct?: number | null): number {
+  const d = discountPct ?? 0;
+  return d > 0 ? round(priceIndustry * (1 - d / 100)) : priceIndustry;
+}
+
 export async function attachBuyerPrice<
-  T extends { priceIndustry: number; institution?: Pick<Institution, "feeMode" | "feeValue"> | null }
->(service: T, institution?: Pick<Institution, "feeMode" | "feeValue"> | null): Promise<T & { buyerPrice: number }> {
+  T extends { priceIndustry: number; discountPct?: number; institution?: Pick<Institution, "feeMode" | "feeValue"> | null }
+>(service: T, institution?: Pick<Institution, "feeMode" | "feeValue"> | null): Promise<T & { buyerPrice: number; listPrice: number }> {
   const inst = institution ?? service.institution ?? null;
   const fee = await resolveFee(inst);
-  const { buyerAmount } = computeBreakdown(service.priceIndustry, fee);
-  return { ...service, buyerPrice: buyerAmount };
+  const disc = service.discountPct ?? 0;
+  const { buyerAmount } = computeBreakdown(discountedBase(service.priceIndustry, disc), fee);
+  const listPrice = disc > 0 ? computeBreakdown(service.priceIndustry, fee).buyerAmount : buyerAmount;
+  return { ...service, buyerPrice: buyerAmount, listPrice };
 }
 
 /**
@@ -103,8 +111,8 @@ export async function attachBuyerPrice<
  * are resolved once; the global setting is fetched once.
  */
 export async function attachBuyerPrices<
-  T extends { priceIndustry: number; institution?: Pick<Institution, "feeMode" | "feeValue"> | null }
->(services: T[]): Promise<(T & { buyerPrice: number })[]> {
+  T extends { priceIndustry: number; discountPct?: number; institution?: Pick<Institution, "feeMode" | "feeValue"> | null }
+>(services: T[]): Promise<(T & { buyerPrice: number; listPrice: number })[]> {
   const global = await getGlobalSetting();
   const globalFee: Fee = { mode: global.feeMode as FeeMode, value: global.feeValue };
   return services.map((s) => {
@@ -113,7 +121,9 @@ export async function attachBuyerPrices<
       inst && inst.feeMode && inst.feeValue != null
         ? { mode: inst.feeMode as FeeMode, value: inst.feeValue }
         : globalFee;
-    const { buyerAmount } = computeBreakdown(s.priceIndustry, fee);
-    return { ...s, buyerPrice: buyerAmount };
+    const disc = s.discountPct ?? 0;
+    const { buyerAmount } = computeBreakdown(discountedBase(s.priceIndustry, disc), fee);
+    const listPrice = disc > 0 ? computeBreakdown(s.priceIndustry, fee).buyerAmount : buyerAmount;
+    return { ...s, buyerPrice: buyerAmount, listPrice };
   });
 }

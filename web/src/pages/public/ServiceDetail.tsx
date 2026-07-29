@@ -245,6 +245,12 @@ export default function ServiceDetail() {
               {money(isFixed ? (expedited && service.expeditedPrice != null ? service.expeditedPrice : sidebarPrice) : service.priceIndustry, org?.currency)}
               {unit && <span className="ml-1 text-sm font-normal text-ink-muted">{unit}</span>}
             </p>
+            {isFixed && (service as any).listPrice != null && (service as any).listPrice > sidebarPrice && (
+              <p className="mt-0.5 text-sm">
+                <span className="text-ink-faint line-through">{money((service as any).listPrice, org?.currency)}</span>
+                <span className="ml-2 rounded bg-orange-100 px-1.5 py-0.5 text-xs font-semibold text-orange-700">{(service as any).discountLabel || `${Math.round((service as any).discountPct)}% off`}</span>
+              </p>
+            )}
             <div className="mt-4 space-y-2 border-t border-surface-border pt-4 text-sm">
               {[
                 { label: "Industry", value: service.priceIndustry },

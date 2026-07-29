@@ -1,221 +1,203 @@
 import { useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Plus, X, FlaskConical, ShieldCheck, Clock, CheckCircle2, XCircle, Hourglass } from "lucide-react";
+import { Search, Plus, X, ArrowRight, CheckCircle2, Sparkles, FlaskConical } from "lucide-react";
 import {
-  fetchProviderCatalog, enrollService, unenrollService, offerTest, submitTestRequest, fetchMyTestRequests,
-  type ProviderCatalog, type ProvTest, type TestRequestInput,
+  fetchProviderCatalog, offerTest, unenrollService, createAndOfferTest,
+  type ProviderCatalog, type ProvTest,
 } from "@/lib/providerCatalog";
 import { money } from "@/lib/format";
 import {
-  PageHeader, Card, CardBody, Button, Field, Input, Textarea, Select, Badge,
+  PageHeader, Card, CardBody, Button, Field, Input, Select, Badge,
   Modal, LoadingBlock, ErrorState, EmptyState, useToast,
 } from "@/components/ui";
 
-// -------- Enroll control for one test --------
-function EnrollRow({ test, cat }: { test: ProvTest; cat: ProviderCatalog }) {
+type FlatTest = ProvTest & { industrySlug: string; industryTitle: string };
+
+// ---- Offer an EXISTING catalog test ----
+function OfferModal({ test, cat, onClose }: { test: FlatTest; cat: ProviderCatalog; onClose: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const [sel, setSel] = useState("");
-  const [showOffer, setShowOffer] = useState(false);
-  const [o, setO] = useState({ name: "", price: "", pricingMode: "FIXED", turnaroundDays: "7", instrumentId: "" });
-  const enrolledIds = cat.enrollments.filter((e) => e.testId === test.id).map((e) => e.serviceId);
-  const enrolled = cat.myServices.filter((s) => enrolledIds.includes(s.id));
-  const available = cat.myServices.filter((s) => !enrolledIds.includes(s.id));
-  const invalidate = () => qc.invalidateQueries({ queryKey: ["provider-catalog"] });
+  const nav = useNavigate();
+  const [o, setO] = useState({ name: test.name, price: "", pricingMode: "FIXED", turnaroundDays: "7", instrumentId: "" });
 
-  const enroll = useMutation({
-    mutationFn: (serviceId: string) => enrollService(test.id, serviceId),
-    onSuccess: () => { toast.push("success", "Enrolled existing service."); setSel(""); invalidate(); },
-    onError: (e: any) => toast.push("error", e?.response?.data?.message || "Could not enroll."),
-  });
-  const remove = useMutation({
-    mutationFn: (serviceId: string) => unenrollService(test.id, serviceId),
-    onSuccess: () => { toast.push("success", "Withdrawn."); invalidate(); },
-    onError: (e: any) => toast.push("error", e?.response?.data?.message || "Could not withdraw."),
-  });
   const offer = useMutation({
     mutationFn: () => offerTest(test.id, {
-      name: o.name.trim() || undefined,
-      priceIndustry: Number(o.price) || 0,
-      pricingMode: o.pricingMode as "FIXED" | "QUOTE",
-      turnaroundDays: Number(o.turnaroundDays) || 7,
+      name: o.name.trim() || undefined, priceIndustry: Number(o.price) || 0,
+      pricingMode: o.pricingMode as "FIXED" | "QUOTE", turnaroundDays: Number(o.turnaroundDays) || 7,
       instrumentId: o.instrumentId || null,
     }),
-    onSuccess: () => { toast.push("success", "Test offered — your testing service is live."); setShowOffer(false); setO({ name: "", price: "", pricingMode: "FIXED", turnaroundDays: "7", instrumentId: "" }); invalidate(); },
-    onError: (e: any) => toast.push("error", e?.response?.data?.message || "Could not offer test."),
+    onSuccess: (r: any) => {
+      toast.push("success", "Added — your testing service is live.");
+      qc.invalidateQueries({ queryKey: ["provider-catalog"] }); qc.invalidateQueries({ queryKey: ["services"] });
+      onClose();
+      if (r?.service?.id) nav(`/admin/services/${r.service.id}`);
+    },
+    onError: (e: any) => toast.push("error", e?.response?.data?.message || "Could not add."),
   });
 
   return (
-    <div className="rounded-lg border border-surface-border p-3">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-sm font-semibold text-ink">{test.name}</p>
-          <p className="text-xs text-ink-faint">{test.category}{test.accreditation ? ` · ${test.accreditation}` : ""}</p>
-        </div>
-        {enrolled.length > 0 && <Badge tone="success">Offered</Badge>}
+    <Modal open onClose={onClose} title={`Add "${test.name}"`}
+      footer={<div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={offer.isPending} disabled={o.pricingMode === "FIXED" && !o.price} onClick={() => offer.mutate()}>Add this test</Button></div>}>
+      <div className="mb-3 flex flex-wrap items-center gap-1.5 rounded-lg bg-surface-subtle px-3 py-2 text-xs text-ink-soft">
+        <Badge tone="gray">{test.category}</Badge>{test.accreditation && <Badge tone="brand">{test.accreditation}</Badge>}
+        <span className="text-ink-faint">{test.industryTitle} · sample rules &amp; deliverables prefill automatically</span>
       </div>
-      {enrolled.length > 0 && (
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          {enrolled.map((s) => (
-            <span key={s.id} className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2 py-0.5 text-xs text-brand-700">
-              {s.name}
-              <button onClick={() => remove.mutate(s.id)} className="hover:text-danger"><X className="h-3 w-3" /></button>
-            </span>
-          ))}
-        </div>
-      )}
-
-      {showOffer ? (
-        <div className="mt-3 rounded-lg border border-brand-200 bg-brand-50/40 p-3">
-          <p className="mb-2 text-xs font-semibold text-ink">Offer this test — set your price &amp; turnaround</p>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <Input value={o.name} onChange={(e) => setO({ ...o, name: e.target.value })} placeholder={`Service name (default: ${test.name})`} />
-            <Select value={o.instrumentId} onChange={(e) => setO({ ...o, instrumentId: e.target.value })}>
-              <option value="">Instrument (optional)</option>
-              {cat.instruments.map((i) => <option key={i.id} value={i.id}>{i.name} ({i.category})</option>)}
-            </Select>
-            <Select value={o.pricingMode} onChange={(e) => setO({ ...o, pricingMode: e.target.value })}>
-              <option value="FIXED">Fixed price</option>
-              <option value="QUOTE">Quote on request</option>
-            </Select>
-            <Input type="number" min={1} value={o.turnaroundDays} onChange={(e) => setO({ ...o, turnaroundDays: e.target.value })} placeholder="Turnaround (days)" />
-            {o.pricingMode === "FIXED" && <Input type="number" min={0} value={o.price} onChange={(e) => setO({ ...o, price: e.target.value })} placeholder="Price (₹)" />}
-          </div>
-          <div className="mt-2 flex justify-end gap-2">
-            <Button variant="secondary" className="btn-sm" onClick={() => setShowOffer(false)}>Cancel</Button>
-            <Button className="btn-sm" loading={offer.isPending} disabled={o.pricingMode === "FIXED" && !o.price} onClick={() => offer.mutate()}>Offer this test</Button>
-          </div>
-        </div>
-      ) : (
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <Button className="btn-sm" onClick={() => setShowOffer(true)}><Plus className="h-3.5 w-3.5" /> Offer this test</Button>
-          {available.length > 0 && (
-            <>
-              <span className="text-xs text-ink-faint">or</span>
-              <Select value={sel} onChange={(e) => setSel(e.target.value)} className="text-sm"><option value="">use an existing service…</option>{available.map((s) => <option key={s.id} value={s.id}>{s.name} ({money(s.priceIndustry)})</option>)}</Select>
-              <Button variant="secondary" className="btn-sm" disabled={!sel} loading={enroll.isPending} onClick={() => enroll.mutate(sel)}>Enrol</Button>
-            </>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// -------- Request new test modal --------
-function RequestModal({ cat, onClose }: { cat: ProviderCatalog; onClose: () => void }) {
-  const qc = useQueryClient();
-  const toast = useToast();
-  const [f, setF] = useState<TestRequestInput>({
-    name: "", industrySlug: cat.industries[0]?.slug ?? "", category: "", summary: "",
-    description: "", standardCodes: [], sampleRequirements: "", turnaroundDays: 7, serviceId: "",
-  });
-  const [codes, setCodes] = useState("");
-  const cats = useMemo(() => Array.from(new Set(cat.myServices.map((s) => s.category))).sort(), [cat.myServices]);
-
-  const submit = useMutation({
-    mutationFn: () => submitTestRequest({ ...f, standardCodes: codes.split(",").map((s) => s.trim()).filter(Boolean), serviceId: f.serviceId || null }),
-    onSuccess: () => { toast.push("success", "Request submitted for platform review."); qc.invalidateQueries({ queryKey: ["my-test-requests"] }); onClose(); },
-    onError: (e: any) => toast.push("error", e?.response?.data?.message || "Could not submit."),
-  });
-  const set = (p: Partial<TestRequestInput>) => setF((c) => ({ ...c, ...p }));
-
-  return (
-    <Modal open onClose={onClose} wide title="Request a new test"
-      footer={<div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={submit.isPending} disabled={!f.name || !f.category} onClick={() => submit.mutate()}>Submit for review</Button></div>}>
-      <p className="text-sm text-ink-muted">Propose a test that isn't in the catalog yet. The platform reviews it; once approved it becomes available and your chosen service is enrolled automatically.</p>
-      <div className="mt-3 grid gap-4 sm:grid-cols-2">
-        <Field label="Test name"><Input value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder="e.g. Salt Spray Corrosion (ASTM B117)" /></Field>
-        <Field label="Industry"><Select value={f.industrySlug} onChange={(e) => set({ industrySlug: e.target.value })}>{cat.industries.map((i) => <option key={i.slug} value={i.slug}>{i.title}</option>)}</Select></Field>
-        <Field label="Category (machine type)"><Input list="prov-cats" value={f.category} onChange={(e) => set({ category: e.target.value })} placeholder="e.g. UTM" /><datalist id="prov-cats">{cats.map((c) => <option key={c} value={c} />)}</datalist></Field>
-        <Field label="Turnaround (days)"><Input type="number" min={1} value={f.turnaroundDays} onChange={(e) => set({ turnaroundDays: Number(e.target.value) || 1 })} /></Field>
-      </div>
-      <Field label="Summary"><Input value={f.summary ?? ""} onChange={(e) => set({ summary: e.target.value })} /></Field>
-      <Field label="Description"><Textarea rows={2} value={f.description ?? ""} onChange={(e) => set({ description: e.target.value })} /></Field>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Standards (comma-separated)"><Input value={codes} onChange={(e) => setCodes(e.target.value)} placeholder="ASTM B117" /></Field>
-        <Field label="Enrol my service (optional)"><Select value={f.serviceId ?? ""} onChange={(e) => set({ serviceId: e.target.value })}><option value="">None</option>{cat.myServices.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
+        <Field label="Your service name"><Input value={o.name} onChange={(e) => setO({ ...o, name: e.target.value })} /></Field>
+        <Field label="Instrument" hint="Optional"><Select value={o.instrumentId} onChange={(e) => setO({ ...o, instrumentId: e.target.value })}><option value="">None</option>{cat.instruments.map((i) => <option key={i.id} value={i.id}>{i.name} ({i.category})</option>)}</Select></Field>
+        <Field label="Pricing"><Select value={o.pricingMode} onChange={(e) => setO({ ...o, pricingMode: e.target.value })}><option value="FIXED">Fixed price</option><option value="QUOTE">Quote on request</option></Select></Field>
+        <Field label="Turnaround (days)"><Input type="number" min={1} value={o.turnaroundDays} onChange={(e) => setO({ ...o, turnaroundDays: e.target.value })} /></Field>
+        {o.pricingMode === "FIXED" && <Field label="Price (₹)"><Input type="number" min={0} value={o.price} onChange={(e) => setO({ ...o, price: e.target.value })} /></Field>}
       </div>
     </Modal>
   );
 }
 
-const REQ_TONE: Record<string, string> = { PENDING: "warning", APPROVED: "success", REJECTED: "danger" };
-const REQ_ICON: Record<string, typeof Hourglass> = { PENDING: Hourglass, APPROVED: CheckCircle2, REJECTED: XCircle };
+// ---- Create a BRAND-NEW test AND offer it (self-serve) ----
+function NewTestModal({ presetName, cat, onClose }: { presetName: string; cat: ProviderCatalog; onClose: () => void }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const nav = useNavigate();
+  const cats = useMemo(() => Array.from(new Set(cat.myServices.map((s) => s.category))).sort(), [cat.myServices]);
+  const industries = cat.industries;
+  const [f, setF] = useState({ name: presetName, industrySlug: industries[0]?.slug ?? "", category: "", standards: "", price: "", pricingMode: "FIXED", turnaroundDays: "7", instrumentId: "" });
+  const set = (p: Partial<typeof f>) => setF({ ...f, ...p });
 
-// -------- Page --------
+  const create = useMutation({
+    mutationFn: () => createAndOfferTest({
+      name: f.name.trim(), industrySlug: f.industrySlug, category: f.category.trim(),
+      standardCodes: f.standards.split(",").map((s) => s.trim()).filter(Boolean),
+      priceIndustry: Number(f.price) || 0, pricingMode: f.pricingMode as "FIXED" | "QUOTE", turnaroundDays: Number(f.turnaroundDays) || 7,
+      instrumentId: f.instrumentId || null,
+    }),
+    onSuccess: (r) => {
+      toast.push("success", "New test created and live.");
+      qc.invalidateQueries({ queryKey: ["provider-catalog"] }); qc.invalidateQueries({ queryKey: ["services"] });
+      onClose();
+      if (r?.service?.id) nav(`/admin/services/${r.service.id}`);
+    },
+    onError: (e: any) => toast.push("error", e?.response?.data?.message || "Could not create."),
+  });
+
+  return (
+    <Modal open onClose={onClose} wide title="Add a new test"
+      footer={<div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={create.isPending} disabled={!f.name || !f.category || (f.pricingMode === "FIXED" && !f.price)} onClick={() => create.mutate()}>Create &amp; add</Button></div>}>
+      <p className="text-sm text-ink-muted">This test isn't in the standard list yet — add it and it goes live immediately, offered by you. You can refine its details afterwards.</p>
+      <div className="mt-3 grid gap-4 sm:grid-cols-2">
+        <Field label="Test name"><Input value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder="e.g. Salt Spray Corrosion (ASTM B117)" /></Field>
+        <Field label="Industry"><Select value={f.industrySlug} onChange={(e) => set({ industrySlug: e.target.value })}>{industries.map((i) => <option key={i.slug} value={i.slug}>{i.title}</option>)}</Select></Field>
+        <Field label="Category (equipment type)"><Input list="prov-cats" value={f.category} onChange={(e) => set({ category: e.target.value })} placeholder="e.g. Corrosion" /><datalist id="prov-cats">{cats.map((c) => <option key={c} value={c} />)}</datalist></Field>
+        <Field label="Standards (comma-separated)" hint="Optional"><Input value={f.standards} onChange={(e) => set({ standards: e.target.value })} placeholder="ASTM B117" /></Field>
+        <Field label="Instrument" hint="Optional"><Select value={f.instrumentId} onChange={(e) => set({ instrumentId: e.target.value })}><option value="">None</option>{cat.instruments.map((i) => <option key={i.id} value={i.id}>{i.name} ({i.category})</option>)}</Select></Field>
+        <Field label="Pricing"><Select value={f.pricingMode} onChange={(e) => set({ pricingMode: e.target.value })}><option value="FIXED">Fixed price</option><option value="QUOTE">Quote on request</option></Select></Field>
+        <Field label="Turnaround (days)"><Input type="number" min={1} value={f.turnaroundDays} onChange={(e) => set({ turnaroundDays: e.target.value })} /></Field>
+        {f.pricingMode === "FIXED" && <Field label="Price (₹)"><Input type="number" min={0} value={f.price} onChange={(e) => set({ price: e.target.value })} /></Field>}
+      </div>
+    </Modal>
+  );
+}
+
 export default function AdminCatalog() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const nav = useNavigate();
   const { data: cat, isLoading, isError, error } = useQuery({ queryKey: ["provider-catalog"], queryFn: fetchProviderCatalog });
-  const { data: requests } = useQuery({ queryKey: ["my-test-requests"], queryFn: fetchMyTestRequests });
-  const [industryFilter, setIndustryFilter] = useState("");
-  const [requesting, setRequesting] = useState(false);
+  const [query, setQuery] = useState("");
+  const [offering, setOffering] = useState<FlatTest | null>(null);
+  const [creating, setCreating] = useState<string | null>(null);
+
+  const allTests: FlatTest[] = useMemo(
+    () => (cat?.industries ?? []).flatMap((ind) => ind.tests.map((t) => ({ ...t, industrySlug: ind.slug, industryTitle: ind.title }))),
+    [cat],
+  );
+  const enrolledTestIds = useMemo(() => new Set((cat?.enrollments ?? []).map((e) => e.testId)), [cat]);
+  const results = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (q.length < 2) return [];
+    return allTests.filter((t) => t.name.toLowerCase().includes(q) || t.category.toLowerCase().includes(q) || (t.accreditation ?? "").toLowerCase().includes(q)).slice(0, 8);
+  }, [query, allTests]);
+
+  const remove = useMutation({
+    mutationFn: ({ testId, serviceId }: { testId: string; serviceId: string }) => unenrollService(testId, serviceId),
+    onSuccess: () => { toast.push("success", "Removed."); qc.invalidateQueries({ queryKey: ["provider-catalog"] }); },
+    onError: (e: any) => toast.push("error", e?.response?.data?.message || "Could not remove."),
+  });
 
   if (isLoading) return <LoadingBlock />;
   if (isError) return <ErrorState error={error} />;
   if (!cat) return null;
 
-  const industries = industryFilter ? cat.industries.filter((i) => i.slug === industryFilter) : cat.industries;
-  const enrolledCount = new Set(cat.enrollments.map((e) => e.testId)).size;
+  // Tests I currently offer.
+  const offered = cat.enrollments.map((e) => ({
+    ...e,
+    test: allTests.find((t) => t.id === e.testId),
+    service: cat.myServices.find((s) => s.id === e.serviceId),
+  })).filter((o) => o.test && o.service);
 
   return (
-    <div>
-      <PageHeader
-        title="Test catalog"
-        subtitle="Offer your services against catalog tests so buyers can route to you. Request a new test if yours isn't listed."
-        actions={<Button onClick={() => setRequesting(true)}><Plus className="h-4 w-4" /> Request new test</Button>}
-      />
+    <div className="mx-auto max-w-4xl">
+      <PageHeader title="My tests" subtitle="Add the tests you perform — search the standard list, or add your own if it isn't there." />
 
-      {cat.myServices.length === 0 && (
-        <Card><CardBody><EmptyState title="No services yet" description="Add services under Services first - then you can offer them against catalog tests." /></CardBody></Card>
-      )}
+      {/* Search-first add box */}
+      <Card>
+        <CardBody>
+          <h2 className="section-title mb-3 flex items-center gap-2"><Sparkles className="h-4 w-4 text-brand-600" /> Add a test you offer</h2>
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
+            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search a test you perform… e.g. Vibration, Salt Spray, Tensile" className="pl-9" />
+          </div>
 
-      {/* My requests */}
-      {requests && requests.length > 0 && (
-        <Card>
-          <CardBody>
-            <h2 className="section-title mb-3">My test requests</h2>
-            <div className="space-y-2">
-              {requests.map((r) => {
-                const Icon = REQ_ICON[r.status] ?? Hourglass;
+          {query.trim().length >= 2 && (
+            <div className="mt-2 overflow-hidden rounded-lg border border-surface-border">
+              {results.map((t) => {
+                const already = enrolledTestIds.has(t.id);
                 return (
-                  <div key={r.id} className="flex items-center justify-between gap-3 rounded-lg border border-surface-border px-3 py-2">
+                  <button key={t.id} onClick={() => !already && setOffering(t)} disabled={already}
+                    className="flex w-full items-center justify-between gap-3 border-b border-surface-border px-3 py-2.5 text-left last:border-0 hover:bg-surface-muted disabled:cursor-default disabled:hover:bg-transparent">
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-ink">{r.name}</p>
-                      <p className="text-xs text-ink-faint">{r.industry?.title ?? "-"} · {r.category}{r.reviewNote ? ` · ${r.reviewNote}` : ""}</p>
+                      <p className="truncate text-sm font-medium text-ink">{t.name}</p>
+                      <p className="text-xs text-ink-faint">{t.category}{t.accreditation ? ` · ${t.accreditation}` : ""} · {t.industryTitle}</p>
                     </div>
-                    <Badge tone={(REQ_TONE[r.status] ?? "gray") as any}><Icon className="mr-1 inline h-3 w-3" />{r.status}</Badge>
-                  </div>
+                    {already ? <Badge tone="success"><CheckCircle2 className="mr-1 inline h-3 w-3" />Offered</Badge> : <span className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700">Add <ArrowRight className="h-3.5 w-3.5" /></span>}
+                  </button>
                 );
               })}
+              {/* Add-new fallback */}
+              <button onClick={() => setCreating(query.trim())} className="flex w-full items-center gap-2 bg-surface-subtle px-3 py-2.5 text-left text-sm font-medium text-brand-700 hover:bg-brand-50">
+                <Plus className="h-4 w-4" /> Add “{query.trim()}” as a new test
+              </button>
             </div>
-          </CardBody>
-        </Card>
-      )}
+          )}
+          {query.trim().length > 0 && query.trim().length < 2 && <p className="mt-2 text-xs text-ink-faint">Keep typing…</p>}
+        </CardBody>
+      </Card>
 
-      {/* Browse & enroll */}
+      {/* Tests I offer */}
       <div className="mt-6">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="section-title flex items-center gap-2"><FlaskConical className="h-4 w-4 text-brand-600" /> Catalog tests <span className="text-xs font-normal text-ink-faint">· offering {enrolledCount}</span></h2>
-          <Select className="w-56" value={industryFilter} onChange={(e) => setIndustryFilter(e.target.value)}>
-            <option value="">All industries</option>
-            {cat.industries.map((i) => <option key={i.slug} value={i.slug}>{i.title}</option>)}
-          </Select>
-        </div>
-        <div className="space-y-4">
-          {industries.map((ind) => (
-            <Card key={ind.slug}>
-              <CardBody>
-                <p className="mb-3 font-semibold text-ink">{ind.title}</p>
-                <div className="grid gap-2 lg:grid-cols-2">
-                  {ind.tests.map((t) => <EnrollRow key={t.id} test={t} cat={cat} />)}
+        <h2 className="section-title mb-3 flex items-center gap-2"><FlaskConical className="h-4 w-4 text-brand-600" /> Tests you offer ({offered.length})</h2>
+        {offered.length === 0 ? (
+          <Card><CardBody><EmptyState title="No tests yet" description="Use the search box above to add the tests you perform." /></CardBody></Card>
+        ) : (
+          <Card><CardBody className="divide-y divide-surface-border">
+            {offered.map((o) => (
+              <div key={`${o.testId}-${o.serviceId}`} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+                <button onClick={() => nav(`/admin/services/${o.serviceId}`)} className="min-w-0 text-left">
+                  <p className="truncate text-sm font-medium text-ink hover:text-brand-700">{o.service!.name}</p>
+                  <p className="text-xs text-ink-faint">{o.test!.category}{o.test!.accreditation ? ` · ${o.test!.accreditation}` : ""} · {money(o.service!.priceIndustry)}</p>
+                </button>
+                <div className="flex shrink-0 items-center gap-2">
+                  <Button variant="secondary" className="btn-sm" onClick={() => nav(`/admin/services/${o.serviceId}`)}>Edit</Button>
+                  <button onClick={() => { if (confirm(`Remove "${o.service!.name}"?`)) remove.mutate({ testId: o.testId, serviceId: o.serviceId }); }} className="rounded p-1.5 text-ink-faint hover:text-danger"><X className="h-4 w-4" /></button>
                 </div>
-              </CardBody>
-            </Card>
-          ))}
-        </div>
+              </div>
+            ))}
+          </CardBody></Card>
+        )}
       </div>
 
-      {requesting && <RequestModal cat={cat} onClose={() => setRequesting(false)} />}
+      {offering && <OfferModal test={offering} cat={cat} onClose={() => setOffering(null)} />}
+      {creating !== null && <NewTestModal presetName={creating} cat={cat} onClose={() => setCreating(null)} />}
     </div>
   );
 }

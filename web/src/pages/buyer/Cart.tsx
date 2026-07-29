@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { ShoppingCart, Trash2, Minus, Plus, Building2, Store, FlaskConical, AlertTriangle, RotateCcw, FileCheck } from "lucide-react";
+import { ShoppingCart, Trash2, Minus, Plus, Building2, Store, FlaskConical, AlertTriangle, RotateCcw, FileCheck, Ticket, Wallet } from "lucide-react";
 import { fetchCart, updateCartItem, removeCartItem, checkoutCart, fetchCartRequirements, type SampleDeclaration } from "@/lib/queries";
+import { previewCartDiscount, fetchMyWallet } from "@/lib/discounts";
 import type { Order, ServiceOrder } from "@/lib/types";
 import { money } from "@/lib/format";
 import {
@@ -23,6 +24,16 @@ export default function BuyerCart() {
 
   const [samples, setSamples] = useState<SampleDeclaration[]>([]);
   const [shippingNote, setShippingNote] = useState("");
+  // Discounts: code + wallet credits.
+  const [code, setCode] = useState("");
+  const [appliedCode, setAppliedCode] = useState("");
+  const [useCredits, setUseCredits] = useState(false);
+  const { data: wallet } = useQuery({ queryKey: ["wallet"], queryFn: fetchMyWallet });
+  const { data: preview } = useQuery({
+    queryKey: ["cart-discount", appliedCode, useCredits],
+    queryFn: () => previewCartDiscount({ couponCode: appliedCode || undefined, useCredits }),
+    enabled: !!appliedCode || useCredits,
+  });
   const seeded = useRef(false);
   // Seed one declaration row per required sample (capped) once requirements load.
   useEffect(() => {
@@ -57,6 +68,8 @@ export default function BuyerCart() {
     mutationFn: () => checkoutCart({
       samples: samples.filter((s) => s.label.trim()),
       shippingNote: shippingNote.trim() || undefined,
+      couponCode: appliedCode || undefined,
+      useCredits,
     }),
     onSuccess: (order: Order) => {
       toast.push("success", "Order placed.");
@@ -153,7 +166,10 @@ export default function BuyerCart() {
                       </div>
                       <div className="flex flex-col items-end gap-2">
                         {isFixed ? (
-                          <p className="font-semibold text-ink">{money(l.buyerAmount, currency)}</p>
+                          <div className="text-right">
+                            {l.listPrice != null && l.listPrice > (l.buyerAmount ?? 0) && <span className="mr-1.5 text-xs text-ink-faint line-through">{money(l.listPrice, currency)}</span>}
+                            <span className="font-semibold text-ink">{money(l.buyerAmount, currency)}</span>
+                          </div>
                         ) : (
                           <span className="badge-info">Quote on request</span>
                         )}
@@ -231,19 +247,53 @@ export default function BuyerCart() {
           <Card>
             <CardBody>
               <h2 className="section-title mb-3">Order summary</h2>
-              <div className="space-y-2 text-sm">
-                <Row label="Subtotal" value={money(subtotal, currency)} />
-                <Row label="Platform fee (incl.)" value={money(platformFee, currency)} />
-                <Row label="Tax" value="At checkout" muted />
-                <div className="border-t border-surface-border pt-2">
-                  <Row label="Priced total" value={money(subtotal, currency)} strong />
-                </div>
-                {quoteCount > 0 && (
-                  <p className="text-xs text-ink-muted">
-                    {quoteCount} quote {quoteCount === 1 ? "line" : "lines"} will be sent as RFQs (priced by the provider).
-                  </p>
+              {(() => {
+                const hasDisc = preview && !preview.error;
+                const finalTotal = hasDisc ? preview!.newSubtotal : subtotal;
+                return (
+                  <div className="space-y-2 text-sm">
+                    <Row label="Subtotal" value={money(subtotal, currency)} />
+                    <Row label="Platform fee (incl.)" value={money(platformFee, currency)} />
+                    {hasDisc && preview!.discountAmount > 0 && <Row label={`Discount${preview!.couponCode ? ` (${preview!.couponCode})` : ""}`} value={`− ${money(preview!.discountAmount, currency)}`} />}
+                    {hasDisc && preview!.creditApplied > 0 && <Row label="Wallet credits" value={`− ${money(preview!.creditApplied, currency)}`} />}
+                    <Row label="Tax" value="At checkout" muted />
+                    <div className="border-t border-surface-border pt-2">
+                      <Row label="Priced total" value={money(finalTotal, currency)} strong />
+                    </div>
+                    {quoteCount > 0 && (
+                      <p className="text-xs text-ink-muted">
+                        {quoteCount} quote {quoteCount === 1 ? "line" : "lines"} will be sent as RFQs (priced by the provider).
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {/* Discount code */}
+              <div className="mt-4 space-y-2">
+                <p className="label flex items-center gap-1.5"><Ticket className="h-3.5 w-3.5" /> Discount code</p>
+                {appliedCode ? (
+                  <div className="flex items-center justify-between rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-sm">
+                    <span className="font-mono font-semibold text-brand-700">{appliedCode}</span>
+                    <button className="text-xs text-ink-muted hover:text-danger" onClick={() => { setAppliedCode(""); setCode(""); }}>Remove</button>
+                  </div>
+                ) : (
+                  <div className="flex gap-2">
+                    <Input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="Enter code" />
+                    <Button variant="secondary" disabled={!code.trim()} onClick={() => setAppliedCode(code.trim())}>Apply</Button>
+                  </div>
                 )}
+                {preview?.error && <p className="text-xs text-danger">{preview.error}</p>}
               </div>
+
+              {/* Wallet credits */}
+              {wallet && wallet.total > 0 && (
+                <label className="mt-3 flex cursor-pointer items-center justify-between rounded-lg border border-surface-border px-3 py-2 text-sm">
+                  <span className="inline-flex items-center gap-1.5 text-ink-soft"><Wallet className="h-4 w-4 text-brand-600" /> Use my credits ({money(wallet.total, currency)})</span>
+                  <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={useCredits} onChange={(e) => setUseCredits(e.target.checked)} />
+                </label>
+              )}
+
               <Button
                 className="mt-4 w-full"
                 loading={checkout.isPending}

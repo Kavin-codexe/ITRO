@@ -7,5 +7,10 @@ export default defineConfig({
   resolve: {
     alias: { "@": path.resolve(__dirname, "./src") },
   },
-  server: { port: 3000, strictPort: true },
+  server: {
+    port: 3000,
+    strictPort: true,
+    // Serve uploaded files (relative /uploads/*) from the API in dev.
+    proxy: { "/uploads": "http://localhost:4000" },
+  },
 });

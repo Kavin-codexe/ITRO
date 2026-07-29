@@ -153,7 +153,18 @@ servicesRouter.get("/:id/similar", async (req, res) => {
     };
   });
 
-  rows.sort((a, b) => {
+  // This panel compares FACILITIES, so show at most one row per institution.
+  // Keep the current service for its own institution; for others pick the cheapest.
+  const byInst = new Map<string, (typeof rows)[number]>();
+  for (const r of rows) {
+    const cur = byInst.get(r.institution.id);
+    if (!cur) { byInst.set(r.institution.id, r); continue; }
+    if (r.isCurrent) byInst.set(r.institution.id, r);
+    else if (!cur.isCurrent && r.priceIndustry < cur.priceIndustry) byInst.set(r.institution.id, r);
+  }
+  const deduped = [...byInst.values()];
+
+  deduped.sort((a, b) => {
     if (a.distanceKm === null && b.distanceKm === null) return a.priceIndustry - b.priceIndustry;
     if (a.distanceKm === null) return 1;
     if (b.distanceKm === null) return -1;
@@ -161,7 +172,7 @@ servicesRouter.get("/:id/similar", async (req, res) => {
     return a.priceIndustry - b.priceIndustry;
   });
 
-  res.json(rows.slice(0, 8));
+  res.json(deduped.slice(0, 8));
 });
 
 // GET /services/:id/recommended — up to 4 other active services at same institution
@@ -260,7 +271,9 @@ servicesRouter.get("/:id", async (req, res) => {
   const rating = await ratingForService(service.id);
   const certs = certifications(service, service.institution);
   const fee = await resolveFee(service.institution);
-  const buyerPrice = computeBreakdown(service.priceIndustry, fee).buyerAmount;
+  const discFactor = 1 - (service.discountPct ?? 0) / 100;
+  const buyerPrice = computeBreakdown(Math.round(service.priceIndustry * discFactor), fee).buyerAmount;
+  const listPrice = (service.discountPct ?? 0) > 0 ? computeBreakdown(service.priceIndustry, fee).buyerAmount : null;
   const schedule = await estimateSchedule(service);
 
   const inst = service.institution;
@@ -330,6 +343,13 @@ servicesRouter.get("/:id", async (req, res) => {
     description: service.description,
     images: service.images,
     deliverable: service.deliverable,
+    // Provider-editable buyer requirements (null/empty = inherit catalog).
+    samplesRequired: service.samplesRequired,
+    sampleRequirements: service.sampleRequirements,
+    sampleDestructive: service.sampleDestructive,
+    sampleReturned: service.sampleReturned,
+    deliverables: service.deliverables,
+    intakeForms: service.intakeForms ?? [],
     turnaroundDays: service.turnaroundDays,
     rushDays: service.rushDays,
     rushSurchargePct: service.rushSurchargePct,
@@ -342,7 +362,10 @@ servicesRouter.get("/:id", async (req, res) => {
     minCharge: service.minCharge,
     accreditation: service.accreditation,
     pricingMode: service.pricingMode,
+    discountPct: service.discountPct,
+    discountLabel: service.discountLabel,
     buyerPrice,
+    listPrice,
     expeditedPrice: service.rushSurchargePct != null && buyerPrice != null
       ? Math.round(buyerPrice * (1 + service.rushSurchargePct / 100))
       : null,
@@ -374,10 +397,23 @@ const createSchema = z.object({
   unitLabel: z.string().optional(),
   setupFee: z.number().nonnegative().optional(),
   minCharge: z.number().nonnegative().optional(),
+  discountPct: z.number().min(0).max(100).optional(),
+  discountLabel: z.string().nullable().optional(),
   accreditation: z.string().optional(),
   pricingMode: z.enum(["QUOTE", "FIXED"]).optional(),
   instrumentId: z.string().optional(),
   isActive: z.boolean().optional(),
+  // Provider-editable buyer requirements (override the linked catalog test).
+  samplesRequired: z.number().int().min(0).nullable().optional(),
+  sampleRequirements: z.string().nullable().optional(),
+  sampleDestructive: z.boolean().nullable().optional(),
+  sampleReturned: z.boolean().nullable().optional(),
+  deliverables: z.array(z.string()).optional(),
+  intakeForms: z.array(z.object({
+    name: z.string().min(1),
+    description: z.string().optional().default(""),
+    required: z.boolean().optional().default(false),
+  })).optional(),
 });
 
 // POST /services
@@ -401,7 +437,7 @@ servicesRouter.post(
       }
     }
 
-    const service = await prisma.service.create({ data: { ...body, institutionId } });
+    const service = await prisma.service.create({ data: { ...body, intakeForms: (body.intakeForms ?? []) as any, institutionId } });
     await prisma.auditLog.create({
       data: { userId: u.id, action: "create", entity: "Service", entityId: service.id },
     });
@@ -424,7 +460,10 @@ servicesRouter.patch(
       throw new AppError(403, "Cannot modify another institution's service");
     }
     const body = updateSchema.parse(req.body);
-    const updated = await prisma.service.update({ where: { id: service.id }, data: body });
+    const updated = await prisma.service.update({
+      where: { id: service.id },
+      data: { ...body, ...(body.intakeForms !== undefined ? { intakeForms: body.intakeForms as any } : {}) },
+    });
     await prisma.auditLog.create({
       data: { userId: u.id, action: "update", entity: "Service", entityId: service.id, meta: body },
     });

@@ -21,6 +21,7 @@ export default function AdminOrderDetail() {
   const [modal, setModal] = useState<null | "quote" | "report" | "cancel">(null);
   const [quotedPrice, setQuotedPrice] = useState("");
   const [slaDays, setSlaDays] = useState("");
+  const [quoteDiscount, setQuoteDiscount] = useState("");
   const [reportUrl, setReportUrl] = useState("");
   const [reportUploading, setReportUploading] = useState(false);
   const reportFileRef = useRef<HTMLInputElement>(null);
@@ -38,7 +39,7 @@ export default function AdminOrderDetail() {
   const err = (e: any, fallback: string) => toast.push("error", e?.response?.data?.message || fallback);
 
   const quote = useMutation({
-    mutationFn: () => post(`/orders/${id}/quote`, { quotedPrice: Number(quotedPrice), slaDays: Number(slaDays) }),
+    mutationFn: () => post(`/orders/${id}/quote`, { quotedPrice: Number(quotedPrice), slaDays: Number(slaDays), ...(quoteDiscount ? { discountPct: Number(quoteDiscount) } : {}) }),
     onSuccess: () => { toast.push("success", "Quote issued."); setModal(null); invalidate(); },
     onError: (e) => err(e, "Could not issue quote."),
   });
@@ -232,6 +233,12 @@ export default function AdminOrderDetail() {
           <Field label="SLA (days)">
             <Input type="number" min={1} value={slaDays} onChange={(e) => setSlaDays(e.target.value)} placeholder="e.g. 10" />
           </Field>
+          <Field label="Discount on this quote (%)" hint="Optional — you bear it; platform fee recomputed on the discounted price">
+            <Input type="number" min={0} max={100} value={quoteDiscount} onChange={(e) => setQuoteDiscount(e.target.value)} placeholder="e.g. 10" />
+          </Field>
+          {Number(quoteDiscount) > 0 && Number(quotedPrice) > 0 && (
+            <p className="text-xs text-ink-soft">Buyer will see <span className="font-medium text-ink">{money(Math.round(Number(quotedPrice) * (1 - Number(quoteDiscount) / 100)))}</span> <span className="text-ink-faint line-through">{money(Number(quotedPrice))}</span> (before platform fee &amp; tax).</p>
+          )}
         </div>
       </Modal>
 

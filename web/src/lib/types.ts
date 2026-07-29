@@ -205,7 +205,7 @@ export interface ServiceOrder {
   status: OrderStatus; tier: PricingTier; sampleDetails?: string; quantity: number;
   requirements?: string; quotedPrice?: number; slaDays?: number; ndaSigned: boolean;
   ndaSignedAt?: string; reportUrl?: string; dueAt?: string; createdAt: string; updatedAt: string;
-  providerAmount?: number | null; platformFeeAmount?: number | null; buyerAmount?: number | null;
+  providerAmount?: number | null; platformFeeAmount?: number | null; buyerAmount?: number | null; listPrice?: number | null;
   service?: Service; institution?: Institution; buyer?: User;
   events?: OrderEvent[]; invoice?: Invoice; settlement?: Settlement; review?: { id: string; rating: number; comment?: string } | null;
   documents?: OrderDocument[]; messages?: OrderMessage[];

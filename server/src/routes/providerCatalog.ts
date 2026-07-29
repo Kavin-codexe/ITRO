@@ -93,7 +93,7 @@ const offerSchema = z.object({
 providerCatalogRouter.post("/provider/tests/:testId/offer", ...providerOnly, async (req, res) => {
   const u = currentUser(req);
   const instId = requireInstitutionId(u);
-  const test = await prisma.testDefinition.findUnique({ where: { id: req.params.testId } });
+  const test = await prisma.testDefinition.findUnique({ where: { id: req.params.testId }, include: { forms: true } });
   if (!test) throw new AppError(404, "Test not found");
   const body = offerSchema.parse(req.body);
   if (body.instrumentId) {
@@ -112,12 +112,74 @@ providerCatalogRouter.post("/provider/tests/:testId/offer", ...providerOnly, asy
       accreditation: test.accreditation,
       instrumentId: body.instrumentId ?? null,
       rushDays: body.rushDays ?? null, rushSurchargePct: body.rushSurchargePct ?? null,
+      // Prefill buyer requirements from the catalog test — provider can edit these later.
+      samplesRequired: test.samplesRequired,
+      sampleRequirements: test.sampleRequirements,
+      sampleDestructive: test.sampleDestructive,
+      sampleReturned: test.sampleReturned,
+      deliverables: test.deliverables,
+      intakeForms: test.forms.map((f) => ({ name: f.name, description: f.description ?? "", required: f.required })) as any,
       isActive: true,
     },
   });
   const link = await prisma.testProvider.create({ data: { testId: test.id, serviceId: service.id } });
   await prisma.auditLog.create({ data: { userId: u.id, action: "offer-test", entity: "TestDefinition", entityId: test.id, meta: { serviceId: service.id } } });
   res.status(201).json({ service, link });
+});
+
+// POST /provider/tests/create-and-offer — self-serve: create a NEW catalog test AND
+// offer it in one step (used by the "add a test you offer" flow when nothing matches).
+const createOfferSchema = z.object({
+  name: z.string().min(1),
+  industrySlug: z.string().min(1),
+  category: z.string().min(1),
+  standardCodes: z.array(z.string()).default([]),
+  summary: z.string().optional().nullable(),
+  priceIndustry: z.number().nonnegative(),
+  pricingMode: z.enum(["FIXED", "QUOTE"]).default("FIXED"),
+  turnaroundDays: z.number().int().positive().default(7),
+  instrumentId: z.string().optional().nullable(),
+});
+providerCatalogRouter.post("/provider/tests/create-and-offer", ...providerOnly, async (req, res) => {
+  const u = currentUser(req);
+  const instId = requireInstitutionId(u);
+  const body = createOfferSchema.parse(req.body);
+  const industry = await prisma.industry.findUnique({ where: { slug: body.industrySlug } });
+  if (!industry) throw new AppError(400, "Unknown industry");
+  if (body.instrumentId) {
+    const inst = await prisma.instrument.findUnique({ where: { id: body.instrumentId }, include: { facility: true } });
+    if (!inst || inst.facility.institutionId !== instId) throw new AppError(403, "Instrument belongs to another lab");
+  }
+  // Reuse an existing catalog test with the same name if present; else create one.
+  let test = await prisma.testDefinition.findFirst({ where: { name: { equals: body.name.trim(), mode: "insensitive" } } });
+  if (!test) {
+    const base = `${industry.slug}-${body.name}`.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "").slice(0, 60) || "test";
+    let slug = base;
+    for (let i = 2; await prisma.testDefinition.findUnique({ where: { slug } }); i++) slug = `${base}-${i}`;
+    const order = await prisma.testDefinition.count({ where: { industryId: industry.id } });
+    test = await prisma.testDefinition.create({
+      data: {
+        slug, industryId: industry.id, name: body.name.trim(), category: body.category,
+        summary: body.summary ?? null, standardCodes: body.standardCodes, turnaroundDays: body.turnaroundDays, order,
+      },
+    });
+  }
+  const service = await prisma.service.create({
+    data: {
+      institutionId: instId, name: body.name.trim(), category: body.category,
+      description: test.summary ?? null, turnaroundDays: body.turnaroundDays,
+      priceInternal: body.priceIndustry, priceAcademic: body.priceIndustry, priceIndustry: body.priceIndustry,
+      pricingMode: body.pricingMode, accreditation: test.accreditation, instrumentId: body.instrumentId ?? null,
+      samplesRequired: test.samplesRequired, sampleRequirements: test.sampleRequirements,
+      sampleDestructive: test.sampleDestructive, sampleReturned: test.sampleReturned, deliverables: test.deliverables,
+      isActive: true,
+    },
+  });
+  const link = await prisma.testProvider.upsert({
+    where: { testId_serviceId: { testId: test.id, serviceId: service.id } }, update: {}, create: { testId: test.id, serviceId: service.id },
+  });
+  await prisma.auditLog.create({ data: { userId: u.id, action: "create-and-offer", entity: "TestDefinition", entityId: test.id, meta: { serviceId: service.id } } });
+  res.status(201).json({ test, service, link });
 });
 
 const requestSchema = z.object({

@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import {
   ArrowLeft, Wallet, Clock, Activity, CheckCircle2, Cpu, FlaskConical, ClipboardList,
-  Users, Star, Zap, Package, Image as ImageIcon, ExternalLink,
+  Users, Star, Zap, Package, Image as ImageIcon, ExternalLink, Plus, X,
 } from "lucide-react";
 import { fetchService, fetchServiceInsights, fetchServiceReviews, updateService } from "@/lib/queries";
 import { imageForCategory } from "@/lib/imagery";
@@ -35,6 +35,9 @@ export default function AdminServiceDetail() {
   const [isActive, setIsActive] = useState(true);
   const [pricingMode, setPricingMode] = useState("FIXED");
   const [images, setImages] = useState<string[]>([]);
+  type IntakeForm = { name: string; description: string; required: boolean };
+  const [req, setReq] = useState<{ samplesRequired: string; sampleRequirements: string; destructive: boolean; returned: boolean; deliverables: string } | null>(null);
+  const [intakeForms, setIntakeForms] = useState<IntakeForm[]>([]);
 
   useEffect(() => {
     const d = svcQ.data as any;
@@ -44,10 +47,19 @@ export default function AdminServiceDetail() {
         priceIndustry: s(d.priceIndustry), priceAcademic: s(d.priceAcademic), priceInternal: s(d.priceInternal),
         unitLabel: d.unitLabel ?? "", setupFee: s(d.setupFee), minCharge: s(d.minCharge),
         turnaroundDays: s(d.turnaroundDays), rushDays: s(d.rushDays), rushSurchargePct: s(d.rushSurchargePct),
+        discountPct: s(d.discountPct), discountLabel: d.discountLabel ?? "",
       });
       setIsActive(d.isActive ?? true);
       setPricingMode(d.pricingMode ?? "FIXED");
       setImages(d.images ?? []);
+      setReq({
+        samplesRequired: d.samplesRequired != null ? String(d.samplesRequired) : "",
+        sampleRequirements: d.sampleRequirements ?? "",
+        destructive: d.sampleDestructive ?? false,
+        returned: d.sampleReturned ?? false,
+        deliverables: (d.deliverables ?? []).join(", "),
+      });
+      setIntakeForms((d.intakeForms ?? []).map((x: any) => ({ name: x.name ?? "", description: x.description ?? "", required: !!x.required })));
     }
   }, [svcQ.data, f]);
 
@@ -59,6 +71,14 @@ export default function AdminServiceDetail() {
       turnaroundDays: Number(f!.turnaroundDays) || 1,
       rushDays: f!.rushDays ? Number(f!.rushDays) : null,
       rushSurchargePct: f!.rushSurchargePct ? Number(f!.rushSurchargePct) : null,
+      discountPct: Number(f!.discountPct) || 0,
+      discountLabel: f!.discountLabel.trim() || null,
+      samplesRequired: req!.samplesRequired.trim() === "" ? null : Number(req!.samplesRequired),
+      sampleRequirements: req!.sampleRequirements.trim() || null,
+      sampleDestructive: req!.destructive,
+      sampleReturned: req!.returned,
+      deliverables: req!.deliverables.split(",").map((x) => x.trim()).filter(Boolean),
+      intakeForms: intakeForms.filter((x) => x.name.trim()),
     }),
     onSuccess: () => { toast.push("success", "Service saved."); qc.invalidateQueries({ queryKey: ["service", id] }); qc.invalidateQueries({ queryKey: ["admin-services"] }); },
     onError: (e: any) => toast.push("error", e?.response?.data?.message || "Could not save."),
@@ -78,7 +98,7 @@ export default function AdminServiceDetail() {
     };
   }, [ins]);
 
-  if (!data || !f) return <div className="mx-auto max-w-6xl px-4 py-8"><LoadingBlock /></div>;
+  if (!data || !f || !req) return <div className="mx-auto max-w-6xl px-4 py-8"><LoadingBlock /></div>;
   const price = data.buyerPrice ?? data.priceIndustry;
 
   return (
@@ -159,6 +179,17 @@ export default function AdminServiceDetail() {
               <Field label="Setup fee (₹)"><Input type="number" value={f.setupFee} onChange={(e) => setF({ ...f, setupFee: e.target.value })} /></Field>
               <Field label="Minimum charge (₹)"><Input type="number" value={f.minCharge} onChange={(e) => setF({ ...f, minCharge: e.target.value })} /></Field>
             </div>
+            <div className="rounded-lg border border-orange-200 bg-orange-50/50 p-4">
+              <p className="mb-1 flex items-center gap-2 text-sm font-semibold text-ink"><Zap className="h-4 w-4 text-orange-500" /> Service discount</p>
+              <p className="mb-3 text-xs text-ink-muted">A standing sale price on this service. You bear the discount; the platform fee is recomputed on the discounted price. Set 0 for no discount.</p>
+              <div className="grid gap-4 sm:grid-cols-[140px_1fr]">
+                <Field label="Discount (%)"><Input type="number" min={0} max={100} value={f.discountPct} onChange={(e) => setF({ ...f, discountPct: e.target.value })} /></Field>
+                <Field label="Label" hint="Optional badge shown to buyers"><Input value={f.discountLabel} onChange={(e) => setF({ ...f, discountLabel: e.target.value })} placeholder="Launch offer" /></Field>
+              </div>
+              {Number(f.discountPct) > 0 && Number(f.priceIndustry) > 0 && (
+                <p className="mt-2 text-xs text-ink-soft">Industry price after discount: <span className="font-medium text-ink">{money(Math.round(Number(f.priceIndustry) * (1 - Number(f.discountPct) / 100)))}</span> <span className="text-ink-faint line-through">{money(Number(f.priceIndustry))}</span></p>
+              )}
+            </div>
             <div className="rounded-lg border border-surface-border p-4">
               <p className="mb-3 flex items-center gap-2 text-sm font-semibold text-ink"><Clock className="h-4 w-4 text-brand-600" /> Turnaround tiers</p>
               <div className="grid gap-4 sm:grid-cols-3">
@@ -172,34 +203,52 @@ export default function AdminServiceDetail() {
         )}
 
         {tab === "requirements" && (
-          <div className="grid gap-6 lg:grid-cols-2">
-            <Card><CardBody className="space-y-3">
-              <Section icon={<ClipboardList className="h-4 w-4" />} title="What you need from the buyer" />
-              <p className="text-sm text-ink-muted">Derived from the catalog tests this service fulfils, so every lab offering the same test asks buyers for the same thing. To change these, edit the catalog test.</p>
-              <Fact label="Samples required" value={`${reqAgg.maxSamples}${reqAgg.destructive ? " · destructive" : ""}${reqAgg.returned ? " · returned" : ""}`} />
-              <Fact label="Required intake forms" value={reqAgg.forms.length ? reqAgg.forms.join(", ") : "None"} />
-              <div>
-                <p className="text-xs uppercase tracking-wide text-ink-faint">Sample notes per test</p>
-                {(ins?.fulfilledTests ?? []).filter((t) => t.sampleRequirements).map((t) => (
-                  <p key={t.id} className="mt-1 text-sm text-ink-soft"><span className="font-medium">{t.name}:</span> {t.sampleRequirements}</p>
-                ))}
-                {(ins?.fulfilledTests ?? []).every((t) => !t.sampleRequirements) && <p className="mt-1 text-sm text-ink-faint">No sample notes.</p>}
-              </div>
-              {(ins?.fulfilledTests ?? []).length > 0 && (
-                <div className="border-t border-surface-border pt-3">
-                  <p className="mb-1.5 text-xs uppercase tracking-wide text-ink-faint">Edit requirements on the catalog test</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {ins!.fulfilledTests.map((t) => (
-                      <Link key={t.id} to={`/platform/catalog/tests/${t.id}`} className="inline-flex items-center gap-1 rounded-full border border-surface-border px-2.5 py-0.5 text-xs font-medium text-brand-700 hover:border-brand-300">{t.name} <ExternalLink className="h-3 w-3" /></Link>
-                    ))}
-                  </div>
+          <div className="space-y-6">
+            <div className="rounded-lg border border-brand-200 bg-brand-50/60 p-3 text-sm text-ink-soft">
+              These prefill from the catalog test when you enrol, and are <span className="font-medium text-ink">fully editable here</span> — no need to go to the catalog. Buyers see them when adding this test to their cart. Click <span className="font-medium text-ink">Save changes</span> to apply.
+            </div>
+            <div className="grid gap-6 lg:grid-cols-2">
+              <Card><CardBody className="space-y-4">
+                <Section icon={<ClipboardList className="h-4 w-4" />} title="What you need from the buyer" />
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <Field label="Samples required" hint={reqAgg.maxSamples ? `Catalog: ${reqAgg.maxSamples}` : undefined}>
+                    <Input type="number" min={0} value={req.samplesRequired} onChange={(e) => setReq({ ...req, samplesRequired: e.target.value })} placeholder={String(reqAgg.maxSamples || 1)} />
+                  </Field>
+                  <label className="flex items-center gap-2 pt-7 text-sm text-ink-soft"><input type="checkbox" className="h-4 w-4 accent-brand-600" checked={req.destructive} onChange={(e) => setReq({ ...req, destructive: e.target.checked })} /> Destructive</label>
+                  <label className="flex items-center gap-2 pt-7 text-sm text-ink-soft"><input type="checkbox" className="h-4 w-4 accent-brand-600" checked={req.returned} onChange={(e) => setReq({ ...req, returned: e.target.checked })} /> Returned</label>
                 </div>
-              )}
-            </CardBody></Card>
-            <Card><CardBody className="space-y-2">
-              <Section icon={<Package className="h-4 w-4" />} title="Deliverables you provide" />
-              {reqAgg.deliverables.length === 0 ? <p className="text-sm text-ink-muted">Set on the catalog tests.</p> : <div className="flex flex-wrap gap-1.5">{reqAgg.deliverables.map((d) => <span key={d} className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700">{d}</span>)}</div>}
-            </CardBody></Card>
+                <Field label="Sample requirements / prep notes"><Textarea rows={2} value={req.sampleRequirements} onChange={(e) => setReq({ ...req, sampleRequirements: e.target.value })} placeholder="e.g. 3 coupons, 50×50×5 mm, machined finish, degreased" /></Field>
+                <div>
+                  <div className="mb-2 flex items-center justify-between">
+                    <p className="label">Intake questions the buyer must answer</p>
+                    <Button variant="secondary" className="btn-sm" onClick={() => setIntakeForms([...intakeForms, { name: "", description: "", required: false }])}><Plus className="h-3.5 w-3.5" /> Add</Button>
+                  </div>
+                  {intakeForms.length === 0 ? <p className="text-sm text-ink-faint">None. Add anything you need the buyer to provide (e.g. material grade, drawing number).</p> : (
+                    <div className="space-y-2">
+                      {intakeForms.map((fm, i) => (
+                        <div key={i} className="flex items-center gap-2">
+                          <Input value={fm.name} onChange={(e) => { const a = [...intakeForms]; a[i] = { ...a[i], name: e.target.value }; setIntakeForms(a); }} placeholder="Question / form name" className="flex-1" />
+                          <Input value={fm.description} onChange={(e) => { const a = [...intakeForms]; a[i] = { ...a[i], description: e.target.value }; setIntakeForms(a); }} placeholder="Help text (optional)" className="flex-1" />
+                          <label className="flex shrink-0 items-center gap-1 text-xs text-ink-muted"><input type="checkbox" className="h-4 w-4 accent-brand-600" checked={fm.required} onChange={(e) => { const a = [...intakeForms]; a[i] = { ...a[i], required: e.target.checked }; setIntakeForms(a); }} /> req</label>
+                          <button onClick={() => setIntakeForms(intakeForms.filter((_, j) => j !== i))} className="rounded p-1 text-ink-faint hover:text-danger"><X className="h-4 w-4" /></button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </CardBody></Card>
+              <Card><CardBody className="space-y-3">
+                <Section icon={<Package className="h-4 w-4" />} title="Deliverables you provide" />
+                <Field label="Deliverables (comma-separated)" hint={reqAgg.deliverables.length ? `Catalog: ${reqAgg.deliverables.join(", ")}` : undefined}>
+                  <Input value={req.deliverables} onChange={(e) => setReq({ ...req, deliverables: e.target.value })} placeholder="Test report (PDF), Raw data, NABL certificate" />
+                </Field>
+                {req.deliverables.trim() && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {req.deliverables.split(",").map((x) => x.trim()).filter(Boolean).map((d) => <span key={d} className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700">{d}</span>)}
+                  </div>
+                )}
+              </CardBody></Card>
+            </div>
           </div>
         )}
 

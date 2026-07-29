@@ -136,6 +136,9 @@ model Institution {
   experts      Expert[]
   testRequests TestRequest[]
   accreditationRecords Accreditation[]
+  coupons       Coupon[]
+  creditEntries CreditEntry[]
+  serviceBundles ServiceBundle[]
 }
 
 // A lab's accreditation as first-class, scope-verified data (not just a badge string).
@@ -176,6 +179,8 @@ model User {
   auditLogs       AuditLog[]
   orderDocuments  OrderDocument[]
   orderMessages   OrderMessage[]
+  couponRedemptions CouponRedemption[]
+  creditEntries   CreditEntry[]
 }
 
 // ------------------------------------------------------------------
@@ -366,7 +371,15 @@ model Service {
   category       String
   description    String?
   images         String[] @default([]) // photo gallery
-  deliverable    String?          // what the buyer receives
+  deliverable    String?          // what the buyer receives (legacy single string)
+  // Provider overrides for buyer requirements. null / empty = inherit the linked
+  // catalog test's value. Prefilled from the catalog at enrolment, then editable here.
+  samplesRequired    Int?               // override number of specimens
+  sampleRequirements String?            // override sample spec/prep notes
+  sampleDestructive  Boolean?           // override
+  sampleReturned     Boolean?           // override
+  deliverables       String[] @default([]) // override deliverables list
+  intakeForms        Json     @default("[]") // provider intake questions: [{ name, description, required }]
   turnaroundDays Int      @default(7)
   rushDays       Int?              // expedited turnaround (must be < turnaroundDays)
   rushSurchargePct Float?          // % surcharge on price for expedited (e.g. 40 = +40%)
@@ -377,6 +390,8 @@ model Service {
   unitLabel      String?          // e.g. "per sample", "per hour"
   setupFee       Float    @default(0)
   minCharge      Float    @default(0)
+  discountPct    Float    @default(0)   // standing service-level discount (provider-funded, fee-on-discounted)
+  discountLabel  String?               // optional badge, e.g. "Launch offer"
   accreditation  String?          // e.g. "NABL", "ISO 17025"
   pricingMode    PricingMode @default(QUOTE) // QUOTE = RFQ; FIXED = listed price, buy directly
   isActive       Boolean  @default(true)
@@ -385,6 +400,7 @@ model Service {
 
   orders        ServiceOrder[]
   testProviders TestProvider[]   // catalog: which tests this service fulfils
+  bundleItems   ServiceBundleItem[]
 }
 
 // Parent basket: one buyer builds an Order across MULTIPLE services & providers.
@@ -394,10 +410,13 @@ model Order {
   buyerId     String
   buyer       User     @relation("BuyerCarts", fields: [buyerId], references: [id])
   status      String   @default("OPEN") // OPEN (cart) -> CHECKED_OUT
-  subtotal    Float    @default(0)      // sum of buyer-facing line amounts
+  subtotal    Float    @default(0)      // sum of buyer-facing line amounts (after discount)
   platformFee Float    @default(0)
   taxAmount   Float    @default(0)
   total       Float    @default(0)
+  discountAmount Float @default(0)      // coupon discount applied at checkout
+  creditApplied  Float @default(0)      // wallet credits redeemed against this order
+  couponCode     String?               // denormalized code for display
   currency    String   @default("INR")
   shippingNote String?                    // buyer's shipping / handling instructions for samples
   createdAt   DateTime @default(now())
@@ -442,6 +461,7 @@ model ServiceOrder {
   providerAmount    Float?   // amount that flows to the provider (per line, incl. quantity)
   platformFeeAmount Float?   // platform fee portion for this line
   buyerAmount       Float?   // buyer-facing amount for this line (fee-inclusive where applicable)
+  listPrice         Float?   // pre-discount buyer price (service- or quote-level discount) for "was ₹X" display
   ndaSigned      Boolean     @default(false)
   ndaSignedAt    DateTime?
   reportUrl      String?
@@ -775,4 +795,99 @@ model AuditLog {
   entityId  String?
   meta      Json?
   createdAt DateTime @default(now())
+}
+
+// ------------------------------------------------------------------
+// Discounts & credits
+// ------------------------------------------------------------------
+// A discount code. funder decides who bears the cost: PLATFORM (absorbed from
+// the platform fee) or PROVIDER (recomputed on the discounted price, so the
+// platform fee shrinks proportionally).
+model Coupon {
+  id            String   @id @default(cuid())
+  code          String   @unique          // stored uppercase
+  name          String
+  kind          String   @default("PERCENT") // PERCENT | FIXED
+  value         Float                        // percent (0-100) or fixed amount
+  funder        String   @default("PLATFORM") // PLATFORM | PROVIDER
+  institutionId String?                       // set for PROVIDER coupons
+  institution   Institution? @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  appliesTo     String   @default("ALL")      // ALL | CATEGORY | SERVICE
+  categories    String[] @default([])         // when appliesTo = CATEGORY
+  serviceIds    String[] @default([])         // when appliesTo = SERVICE
+  minOrder      Float    @default(0)          // minimum eligible subtotal
+  maxDiscount   Float?                        // cap for PERCENT coupons
+  startsAt      DateTime?
+  endsAt        DateTime?
+  usageLimit    Int?                          // total redemptions allowed
+  perBuyerLimit Int      @default(1)          // redemptions per buyer (0 = unlimited)
+  timesUsed     Int      @default(0)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  redemptions   CouponRedemption[]
+  @@index([institutionId])
+}
+
+model CouponRedemption {
+  id        String   @id @default(cuid())
+  couponId  String
+  coupon    Coupon   @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  orderId   String                            // parent Order (basket)
+  buyerId   String
+  buyer     User     @relation(fields: [buyerId], references: [id])
+  amount    Float
+  createdAt DateTime @default(now())
+  @@index([couponId])
+  @@index([buyerId])
+}
+
+// A provider-owned bundle: a lab groups ITS OWN services and offers a combined
+// discount (provider-funded, fee-on-discounted). Distinct from TestPackage,
+// which bundles catalog tests routed across many providers.
+model ServiceBundle {
+  id            String   @id @default(cuid())
+  institutionId String
+  institution   Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  slug          String   @unique
+  name          String
+  description   String?
+  discountPct   Float    @default(0)   // combined discount off the sum of member services
+  images        String[] @default([])
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  items ServiceBundleItem[]
+  @@index([institutionId])
+}
+
+model ServiceBundleItem {
+  id        String        @id @default(cuid())
+  bundleId  String
+  bundle    ServiceBundle @relation(fields: [bundleId], references: [id], onDelete: Cascade)
+  serviceId String
+  service   Service       @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  @@unique([bundleId, serviceId])
+}
+
+// Buyer wallet ledger. Balance = sum of amount over non-expired entries.
+// ISSUE/REFUND are positive; REDEEM/EXPIRE are negative.
+model CreditEntry {
+  id            String   @id @default(cuid())
+  buyerId       String
+  buyer         User     @relation(fields: [buyerId], references: [id])
+  type          String                        // ISSUE | REDEEM | REFUND | EXPIRE
+  amount        Float                         // +credit added / -credit used
+  funder        String   @default("PLATFORM") // PLATFORM | PROVIDER
+  institutionId String?                        // provider-restricted credits
+  institution   Institution? @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  orderId       String?                        // set on REDEEM
+  reason        String?
+  expiresAt     DateTime?
+  createdById   String?
+  createdAt     DateTime @default(now())
+  @@index([buyerId])
+  @@index([institutionId])
 }

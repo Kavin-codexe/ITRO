@@ -1,14 +1,16 @@
 import { useMemo, useState } from "react";
-import { useParams, Link } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useParams, Link, useNavigate } from "react-router-dom";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { MapPin, ShieldCheck, Building2, Package, UserCog, ArrowRight, Navigation, Search, ExternalLink, AlertTriangle } from "lucide-react";
+import { MapPin, ShieldCheck, Building2, Package, UserCog, ArrowRight, Navigation, Search, ExternalLink, AlertTriangle, Boxes, TrendingDown, ShoppingCart } from "lucide-react";
 import { fetchInstitution } from "@/lib/queries";
+import { fetchLabBundles, addBundleToCart } from "@/lib/bundles";
 import { money } from "@/lib/format";
+import { useAuth } from "@/lib/auth";
 import type { Facility, Service, Expert } from "@/lib/types";
 import ServiceCard from "@/components/ServiceCard";
 import { RatingStars } from "@/components/RatingStars";
-import { Card, Badge, Input, LoadingBlock, ErrorState, EmptyState } from "@/components/ui";
+import { Card, Badge, Input, Button, LoadingBlock, ErrorState, EmptyState, useToast } from "@/components/ui";
 import { Star } from "lucide-react";
 
 interface ProviderReview {
@@ -179,6 +181,7 @@ export default function InstitutionProfile() {
         {/* Services */}
         {tab === "services" && (
           <>
+            <LabBundles slug={slug!} currency={data.currency} />
             {services.length > 0 && (
               <div className="relative mb-5 max-w-sm">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
@@ -306,6 +309,51 @@ export default function InstitutionProfile() {
 
       <div className="mt-8">
         <Link to="/exchange" className="text-sm font-medium text-brand-700 hover:underline">← Back to exchange</Link>
+      </div>
+    </div>
+  );
+}
+
+function LabBundles({ slug, currency }: { slug: string; currency: string }) {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const { data: bundles } = useQuery({ queryKey: ["lab-bundles", slug], queryFn: () => fetchLabBundles(slug) });
+  const add = useMutation({
+    mutationFn: (bundleSlug: string) => addBundleToCart(bundleSlug),
+    onSuccess: () => { toast.push("success", "Bundle added to cart."); qc.invalidateQueries({ queryKey: ["cart"] }); navigate("/app/cart"); },
+    onError: (e: any) => toast.push("error", e?.response?.data?.message || "Could not add bundle."),
+  });
+  if (!bundles || bundles.length === 0) return null;
+
+  const onAdd = (bundleSlug: string) => {
+    if (!user) return navigate("/login", { state: { from: `/institutions/${slug}` } });
+    add.mutate(bundleSlug);
+  };
+
+  return (
+    <div className="mb-6">
+      <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-ink"><Boxes className="h-4 w-4 text-brand-600" /> Bundles &amp; packages</h3>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {bundles.map((b) => (
+          <div key={b.id} className="rounded-xl border border-brand-200 bg-brand-50/40 p-4">
+            <p className="font-semibold text-ink">{b.name}</p>
+            {b.description && <p className="mt-0.5 text-xs text-ink-muted line-clamp-2">{b.description}</p>}
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="text-lg font-bold text-ink">{money(b.quote.bundlePrice, currency)}</span>
+              {b.quote.savings > 0 && <span className="text-xs text-ink-faint line-through">{money(b.quote.gross, currency)}</span>}
+            </div>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              <Badge tone="brand"><TrendingDown className="mr-1 inline h-3 w-3" />{b.discountPct}% off</Badge>
+              {b.quote.savings > 0 && <Badge tone="success">save {money(b.quote.savings, currency)}</Badge>}
+              <span className="text-xs text-ink-faint">{b.quote.items.length} tests</span>
+            </div>
+            <Button className="mt-3 w-full btn-sm" loading={add.isPending && add.variables === b.slug} onClick={() => onAdd(b.slug)}>
+              <ShoppingCart className="h-3.5 w-3.5" /> Add bundle to cart
+            </Button>
+          </div>
+        ))}
       </div>
     </div>
   );

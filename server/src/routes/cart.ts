@@ -4,9 +4,10 @@ import { prisma } from "../db";
 import { AppError } from "../http";
 import { requireAuth, requireRole, currentUser } from "../middleware/auth";
 import { generateOrderCode, generateBasketCode } from "../lib/tokens";
-import { resolveFee, computeBreakdown } from "../lib/pricing";
+import { resolveFee, computeBreakdown, discountedBase } from "../lib/pricing";
 import { reserveForOrder } from "../lib/scheduling";
 import { quotePackage, type Strategy } from "../lib/routing";
+import { allocateAcross, loadValidCoupon, creditSummary, type WorkingLine, type Funder } from "../lib/discounts";
 
 export const cartRouter = Router();
 
@@ -46,15 +47,17 @@ async function cartSampleRequirements(cart: NonNullable<Awaited<ReturnType<typeo
 
   const items = cart.lines.map((l) => {
     const t = testByService.get(l.serviceId);
+    const s = l.service; // provider overrides win over the catalog default
     return {
       lineId: l.id,
       service: l.service.name,
       provider: l.institution.name,
-      samplesRequired: t?.samplesRequired ?? 1,
-      sampleSpec: t?.sampleRequirements ?? l.sampleDetails ?? null,
-      destructive: t?.sampleDestructive ?? false,
-      returned: t?.sampleReturned ?? false,
-      deliverables: t?.deliverables ?? [],
+      samplesRequired: s.samplesRequired ?? t?.samplesRequired ?? 1,
+      sampleSpec: s.sampleRequirements ?? t?.sampleRequirements ?? l.sampleDetails ?? null,
+      destructive: s.sampleDestructive ?? t?.sampleDestructive ?? false,
+      returned: s.sampleReturned ?? t?.sampleReturned ?? false,
+      deliverables: (s.deliverables && s.deliverables.length ? s.deliverables : t?.deliverables) ?? [],
+      intakeForms: (s.intakeForms as { name: string; description?: string; required?: boolean }[]) ?? [],
     };
   });
   const totalSamples = items.reduce((n, i) => n + (i.samplesRequired || 0), 0);
@@ -121,12 +124,15 @@ cartRouter.post("/cart/items", ...buyerOnly, async (req, res) => {
   let providerAmount: number | null = null;
   let platformFeeAmount: number | null = null;
   let buyerAmount: number | null = null;
+  let listPrice: number | null = null;
   if (service.pricingMode === "FIXED") {
     const fee = await resolveFee(service.institution);
-    const bd = computeBreakdown(service.priceIndustry * quantity * rushFactor, fee);
+    const discFactor = 1 - (service.discountPct ?? 0) / 100;
+    const bd = computeBreakdown(service.priceIndustry * quantity * rushFactor * discFactor, fee);
     providerAmount = bd.providerAmount;
     platformFeeAmount = bd.platformFeeAmount;
     buyerAmount = bd.buyerAmount;
+    listPrice = (service.discountPct ?? 0) > 0 ? computeBreakdown(service.priceIndustry * quantity * rushFactor, fee).buyerAmount : null;
   }
 
   const line = await prisma.serviceOrder.create({
@@ -145,6 +151,7 @@ cartRouter.post("/cart/items", ...buyerOnly, async (req, res) => {
       providerAmount,
       platformFeeAmount,
       buyerAmount,
+      listPrice,
     },
     include: lineInclude,
   });
@@ -230,6 +237,41 @@ cartRouter.post("/cart/package", ...buyerOnly, async (req, res) => {
   res.status(201).json(full);
 });
 
+const addBundleSchema = z.object({ bundleSlug: z.string().min(1) });
+
+// POST /cart/bundle — add a provider bundle: one line per member service with the bundle discount applied.
+cartRouter.post("/cart/bundle", ...buyerOnly, async (req, res) => {
+  const u = currentUser(req);
+  const { bundleSlug } = addBundleSchema.parse(req.body);
+  const bundle = await prisma.serviceBundle.findUnique({
+    where: { slug: bundleSlug },
+    include: { items: { include: { service: { include: { institution: true } } } } },
+  });
+  if (!bundle || !bundle.isActive) throw new AppError(404, "Bundle not found");
+  const members = bundle.items.map((i) => i.service).filter((s) => s.isActive && s.pricingMode === "FIXED");
+  if (members.length === 0) throw new AppError(400, "This bundle has no available services");
+  const factor = 1 - (bundle.discountPct ?? 0) / 100;
+
+  let cart = await prisma.order.findFirst({ where: { buyerId: u.id, status: "OPEN" } });
+  if (!cart) cart = await prisma.order.create({ data: { code: await generateBasketCode(), buyerId: u.id, status: "OPEN", currency: members[0].institution.currency } });
+
+  for (const s of members) {
+    const fee = await resolveFee(s.institution);
+    const base = discountedBase(s.priceIndustry, s.discountPct);
+    const bd = computeBreakdown(Math.round(base * factor), fee);
+    const listPrice = computeBreakdown(base, fee).buyerAmount;
+    await prisma.serviceOrder.create({
+      data: {
+        code: await generateOrderCode(), orderId: cart.id, serviceId: s.id, institutionId: s.institutionId, buyerId: u.id,
+        status: "DRAFT", tier: "INDUSTRY", quantity: 1, requirements: `Part of bundle: ${bundle.name}`,
+        providerAmount: bd.providerAmount, platformFeeAmount: bd.platformFeeAmount, buyerAmount: bd.buyerAmount, listPrice,
+      },
+    });
+  }
+  await prisma.auditLog.create({ data: { userId: u.id, action: "cart-add-bundle", entity: "ServiceBundle", entityId: bundle.id, meta: { lines: members.length } } });
+  res.status(201).json(await findOpenCart(u.id));
+});
+
 const qtySchema = z.object({ quantity: z.number().int().positive() });
 
 // PATCH /cart/items/:lineId — change quantity (recomputes FIXED breakdown)
@@ -249,10 +291,12 @@ cartRouter.patch("/cart/items/:lineId", ...buyerOnly, async (req, res) => {
   if (line.service.pricingMode === "FIXED") {
     const fee = await resolveFee(line.service.institution);
     const rushFactor = line.expedited && line.service.rushSurchargePct != null ? 1 + line.service.rushSurchargePct / 100 : 1;
-    const bd = computeBreakdown(line.service.priceIndustry * body.quantity * rushFactor, fee);
+    const discFactor = 1 - (line.service.discountPct ?? 0) / 100;
+    const bd = computeBreakdown(line.service.priceIndustry * body.quantity * rushFactor * discFactor, fee);
     data.providerAmount = bd.providerAmount;
     data.platformFeeAmount = bd.platformFeeAmount;
     data.buyerAmount = bd.buyerAmount;
+    data.listPrice = (line.service.discountPct ?? 0) > 0 ? computeBreakdown(line.service.priceIndustry * body.quantity * rushFactor, fee).buyerAmount : null;
   }
   await prisma.serviceOrder.update({ where: { id: line.id }, data });
 
@@ -277,6 +321,88 @@ cartRouter.delete("/cart/items/:lineId", ...buyerOnly, async (req, res) => {
   res.json(full ?? { id: null, code: null, status: "OPEN", lines: [], subtotal: 0, platformFee: 0, taxAmount: 0, total: 0, currency: "INR" });
 });
 
+// Build discountable working lines from the cart's FIXED (priced) lines.
+async function buildWorkingLines(cart: NonNullable<Awaited<ReturnType<typeof findOpenCart>>>): Promise<WorkingLine[]> {
+  const lines: WorkingLine[] = [];
+  for (const l of cart.lines) {
+    if (l.service.pricingMode === "FIXED" && l.buyerAmount != null) {
+      const fee = await resolveFee(l.institution);
+      lines.push({
+        lineId: l.id, institutionId: l.institutionId, serviceId: l.serviceId, category: l.service.category,
+        fee, providerAmount: l.providerAmount ?? 0, platformFeeAmount: l.platformFeeAmount ?? 0,
+        buyerAmount: l.buyerAmount, discount: 0,
+      });
+    }
+  }
+  return lines;
+}
+
+interface AppliedDiscounts {
+  couponId?: string; couponCode?: string; couponDiscount: number;
+  creditApplied: number;
+  creditRedemptions: { funder: Funder; institutionId: string | null; amount: number }[];
+}
+
+// Apply a coupon (if any) and wallet credits (if opted-in) to the working lines, mutating them.
+async function applyCartDiscounts(buyerId: string, lines: WorkingLine[], opts: { couponCode?: string; useCredits?: boolean }): Promise<AppliedDiscounts> {
+  let couponId: string | undefined, couponCode: string | undefined, couponDiscount = 0;
+  const creditRedemptions: AppliedDiscounts["creditRedemptions"] = [];
+  let creditApplied = 0;
+
+  if (opts.couponCode && opts.couponCode.trim()) {
+    const { coupon, eligible, discount } = await loadValidCoupon(opts.couponCode, buyerId, lines);
+    couponDiscount = allocateAcross(eligible, discount, coupon.funder as Funder);
+    couponId = coupon.id; couponCode = coupon.code;
+  }
+
+  if (opts.useCredits) {
+    const summary = await creditSummary(buyerId);
+    // Provider-restricted credits apply only to that provider's lines; then platform credits across all.
+    for (const [instId, amt] of Object.entries(summary.byInstitution)) {
+      if (amt <= 0) continue;
+      const instLines = lines.filter((l) => l.institutionId === instId);
+      const use = Math.min(amt, instLines.reduce((s, l) => s + l.buyerAmount, 0));
+      const applied = allocateAcross(instLines, use, "PROVIDER");
+      if (applied > 0) { creditRedemptions.push({ funder: "PROVIDER", institutionId: instId, amount: applied }); creditApplied += applied; }
+    }
+    if (summary.platform > 0) {
+      const use = Math.min(summary.platform, lines.reduce((s, l) => s + l.buyerAmount, 0));
+      const applied = allocateAcross(lines, use, "PLATFORM");
+      if (applied > 0) { creditRedemptions.push({ funder: "PLATFORM", institutionId: null, amount: applied }); creditApplied += applied; }
+    }
+  }
+  return { couponId, couponCode, couponDiscount, creditApplied, creditRedemptions };
+}
+
+const previewSchema = z.object({ couponCode: z.string().optional(), useCredits: z.boolean().optional() });
+
+// POST /cart/preview-discount — show what a code + credits would do, without committing.
+cartRouter.post("/cart/preview-discount", ...buyerOnly, async (req, res) => {
+  const u = currentUser(req);
+  const body = previewSchema.parse(req.body ?? {});
+  const cart = await findOpenCart(u.id);
+  if (!cart || cart.lines.length === 0) return res.json({ discountAmount: 0, creditApplied: 0, newSubtotal: 0 });
+
+  const lines = await buildWorkingLines(cart);
+  const gross = lines.reduce((s, l) => s + l.buyerAmount, 0);
+  let error: string | null = null;
+  let applied: AppliedDiscounts = { couponDiscount: 0, creditApplied: 0, creditRedemptions: [] };
+  try {
+    applied = await applyCartDiscounts(u.id, lines, body);
+  } catch (e: any) { error = e?.message ?? "Could not apply"; }
+  const newSubtotal = lines.reduce((s, l) => s + l.buyerAmount, 0);
+  const wallet = await creditSummary(u.id);
+  res.json({
+    grossSubtotal: gross,
+    couponCode: applied.couponCode ?? null,
+    discountAmount: applied.couponDiscount,
+    creditApplied: applied.creditApplied,
+    newSubtotal,
+    walletBalance: wallet.total,
+    error,
+  });
+});
+
 const checkoutSchema = z.object({
   samples: z.array(z.object({
     label: z.string().min(1),
@@ -285,6 +411,8 @@ const checkoutSchema = z.object({
     condition: z.string().optional(),
   })).optional(),
   shippingNote: z.string().optional(),
+  couponCode: z.string().optional(),
+  useCredits: z.boolean().optional(),
 });
 
 // POST /cart/checkout — finalize the OPEN order into a placed Order
@@ -293,6 +421,11 @@ cartRouter.post("/cart/checkout", ...buyerOnly, async (req, res) => {
   const body = checkoutSchema.parse(req.body ?? {});
   const cart = await findOpenCart(u.id);
   if (!cart || cart.lines.length === 0) throw new AppError(400, "Cart is empty");
+
+  // Compute coupon + credit discounts on the FIXED lines (validated here; committed in the tx).
+  const workingLines = await buildWorkingLines(cart);
+  const applied = await applyCartDiscounts(u.id, workingLines, { couponCode: body.couponCode, useCredits: body.useCredits });
+  const adjByLine = new Map(workingLines.map((w) => [w.lineId, w]));
 
   const committedLineIds: string[] = [];
   const result = await prisma.$transaction(async (tx) => {
@@ -308,12 +441,15 @@ cartRouter.post("/cart/checkout", ...buyerOnly, async (req, res) => {
     for (const line of cart.lines) {
       const inst = line.institution;
       if (line.service.pricingMode === "FIXED" && line.buyerAmount != null) {
-        // FIXED line: create Invoice + Settlement, move to SAMPLE_AWAITED (invoice issued, awaiting sample).
-        const lineSubtotal = line.buyerAmount;
+        // FIXED line: use discount-adjusted amounts (coupon + credits applied above).
+        const adj = adjByLine.get(line.id);
+        const lineSubtotal = adj ? adj.buyerAmount : line.buyerAmount;
+        const linePlatformFee = adj ? adj.platformFeeAmount : (line.platformFeeAmount ?? 0);
+        const lineProviderAmount = adj ? adj.providerAmount : (line.providerAmount ?? 0);
         const lineTax = Math.round(lineSubtotal * inst.taxRate);
         const lineTotal = lineSubtotal + lineTax;
         subtotal += lineSubtotal;
-        platformFee += line.platformFeeAmount ?? 0;
+        platformFee += linePlatformFee;
         taxAmount += lineTax;
 
         invSeq += 1;
@@ -335,15 +471,15 @@ cartRouter.post("/cart/checkout", ...buyerOnly, async (req, res) => {
           data: {
             orderId: line.id,
             grossAmount: lineTotal,
-            takeRate: lineSubtotal > 0 ? (line.platformFeeAmount ?? 0) / lineSubtotal : 0,
-            platformFee: line.platformFeeAmount ?? 0,
-            netToProvider: line.providerAmount ?? 0,
+            takeRate: lineSubtotal > 0 ? linePlatformFee / lineSubtotal : 0,
+            platformFee: linePlatformFee,
+            netToProvider: lineProviderAmount,
             status: "PENDING",
           },
         });
         await tx.serviceOrder.update({
           where: { id: line.id },
-          data: { status: "SAMPLE_AWAITED", quotedPrice: line.buyerAmount },
+          data: { status: "SAMPLE_AWAITED", quotedPrice: lineSubtotal },
         });
         await tx.orderEvent.create({
           data: { orderId: line.id, type: "status", message: "Order placed (fixed price); invoice issued", actor: u.id },
@@ -374,10 +510,22 @@ cartRouter.post("/cart/checkout", ...buyerOnly, async (req, res) => {
       });
     }
 
+    // Record coupon redemption + wallet credit usage.
+    if (applied.couponId) {
+      await tx.couponRedemption.create({ data: { couponId: applied.couponId, orderId: cart.id, buyerId: u.id, amount: applied.couponDiscount } });
+      await tx.coupon.update({ where: { id: applied.couponId }, data: { timesUsed: { increment: 1 } } });
+    }
+    for (const r of applied.creditRedemptions) {
+      await tx.creditEntry.create({ data: { buyerId: u.id, type: "REDEEM", amount: -r.amount, funder: r.funder, institutionId: r.institutionId, orderId: cart.id, reason: `Applied to order ${cart.code}` } });
+    }
+
     const total = subtotal + taxAmount;
     const placed = await tx.order.update({
       where: { id: cart.id },
-      data: { status: "PLACED", subtotal, platformFee, taxAmount, total, shippingNote: body.shippingNote ?? null },
+      data: {
+        status: "PLACED", subtotal, platformFee, taxAmount, total, shippingNote: body.shippingNote ?? null,
+        discountAmount: applied.couponDiscount, creditApplied: applied.creditApplied, couponCode: applied.couponCode ?? null,
+      },
       include: cartInclude,
     });
     return placed;

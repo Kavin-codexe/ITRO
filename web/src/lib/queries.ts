@@ -179,7 +179,7 @@ export const fetchLabAccreditations = (institutionId: string) => get<Accreditati
 export const createAccreditation = (institutionId: string, body: AccreditationInput) => post<AccreditationRecord>(`/institutions/${institutionId}/accreditations`, body);
 export const updateAccreditation = (accId: string, body: Partial<AccreditationInput>) => patch<AccreditationRecord>(`/institutions/accreditations/${accId}`, body);
 export const deleteAccreditation = (accId: string) => del<{ ok: boolean }>(`/institutions/accreditations/${accId}`);
-export const checkoutCart = (body?: { samples?: SampleDeclaration[]; shippingNote?: string }) =>
+export const checkoutCart = (body?: { samples?: SampleDeclaration[]; shippingNote?: string; couponCode?: string; useCredits?: boolean }) =>
   post<Order>("/cart/checkout", body ?? {});
 
 // Platform fee config (super-admin)

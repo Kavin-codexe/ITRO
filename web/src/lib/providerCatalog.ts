@@ -48,6 +48,11 @@ export const fetchProviderSetup = () => get<ProviderSetup>("/provider/setup");
 export const fetchProviderCatalog = () => get<ProviderCatalog>("/provider/catalog");
 export const enrollService = (testId: string, serviceId: string) => post(`/provider/tests/${testId}/enroll`, { serviceId });
 export const offerTest = (testId: string, body: OfferInput) => post(`/provider/tests/${testId}/offer`, body);
+export interface CreateOfferInput {
+  name: string; industrySlug: string; category: string; standardCodes?: string[]; summary?: string | null;
+  priceIndustry: number; pricingMode: "FIXED" | "QUOTE"; turnaroundDays: number; instrumentId?: string | null;
+}
+export const createAndOfferTest = (body: CreateOfferInput) => post<{ test: { id: string }; service: { id: string } }>("/provider/tests/create-and-offer", body);
 export const unenrollService = (testId: string, serviceId: string) => del(`/provider/tests/${testId}/enroll/${serviceId}`);
 export const submitTestRequest = (body: TestRequestInput) => post<TestRequest>("/provider/test-requests", body);
 export const fetchMyTestRequests = () => get<TestRequest[]>("/provider/test-requests");

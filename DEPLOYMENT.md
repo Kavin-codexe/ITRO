@@ -199,7 +199,7 @@ server {
         proxy_pass http://127.0.0.1:4000;
     }
 
-    client_max_body_size 10m;   # allow report/file uploads
+    client_max_body_size 20m;   # allow report/file uploads (multer limit is 15 MB — must exceed it)
 }
 ```
 

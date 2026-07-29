@@ -21,6 +21,8 @@ import { industriesRouter } from "./industries";
 import { providerCatalogRouter } from "./providerCatalog";
 import { searchRouter } from "./search";
 import { paymentsRouter } from "./payments";
+import { discountsRouter } from "./discounts";
+import { bundlesRouter } from "./bundles";
 
 export const apiRouter = Router();
 
@@ -32,6 +34,8 @@ apiRouter.use("/", industriesRouter);
 apiRouter.use("/", providerCatalogRouter);
 apiRouter.use("/", searchRouter);
 apiRouter.use("/", paymentsRouter);
+apiRouter.use("/", discountsRouter);
+apiRouter.use("/", bundlesRouter);
 
 apiRouter.use("/auth", authRouter);
 apiRouter.use("/config", configRouter);
