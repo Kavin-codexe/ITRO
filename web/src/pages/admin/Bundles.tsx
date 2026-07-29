@@ -5,8 +5,9 @@ import { fetchBundles, createBundle, updateBundle, deleteBundle, type Bundle, ty
 import { fetchServices } from "@/lib/queries";
 import type { Service } from "@/lib/types";
 import { money } from "@/lib/format";
+import { INDUSTRIES } from "@/lib/taxonomy";
 import {
-  PageHeader, Card, CardBody, Button, Field, Input, Textarea, Badge, Modal,
+  PageHeader, Card, CardBody, Button, Field, Input, Textarea, Select, Badge, Modal,
   LoadingBlock, EmptyState, useToast,
 } from "@/components/ui";
 
@@ -17,6 +18,7 @@ function BundleEditor({ initial, services, onClose }: { initial: Bundle | "new";
   const b = isNew ? null : initial;
   const [name, setName] = useState(b?.name ?? "");
   const [description, setDescription] = useState(b?.description ?? "");
+  const [industrySlug, setIndustrySlug] = useState(b?.industry?.slug ?? "");
   const [discountPct, setDiscountPct] = useState(String(b?.discountPct ?? 10));
   const [serviceIds, setServiceIds] = useState<string[]>(b?.items.map((i) => i.serviceId) ?? []);
 
@@ -27,7 +29,7 @@ function BundleEditor({ initial, services, onClose }: { initial: Bundle | "new";
 
   const save = useMutation({
     mutationFn: () => {
-      const body: BundleInput = { name, description: description || null, discountPct: Number(discountPct) || 0, serviceIds };
+      const body: BundleInput = { name, description: description || null, industrySlug: industrySlug || null, discountPct: Number(discountPct) || 0, serviceIds };
       return isNew ? createBundle(body) : updateBundle(b!.id, body);
     },
     onSuccess: () => { toast.push("success", isNew ? "Bundle created." : "Bundle saved."); qc.invalidateQueries({ queryKey: ["bundles"] }); onClose(); },
@@ -41,7 +43,15 @@ function BundleEditor({ initial, services, onClose }: { initial: Bundle | "new";
         <Field label="Bundle name"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="EMI/EMC compliance pack" /></Field>
         <Field label="Bundle discount (%)" hint="Off the combined price"><Input type="number" min={0} max={100} value={discountPct} onChange={(e) => setDiscountPct(e.target.value)} /></Field>
       </div>
-      <Field label="Description"><Textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What this bundle covers and who it's for" /></Field>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Industry / domain" hint="Where buyers browse it on the exchange">
+          <Select value={industrySlug} onChange={(e) => setIndustrySlug(e.target.value)}>
+            <option value="">— Select industry —</option>
+            {INDUSTRIES.map((i) => <option key={i.slug} value={i.slug}>{i.title}</option>)}
+          </Select>
+        </Field>
+        <Field label="Description"><Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What this bundle covers" /></Field>
+      </div>
 
       <div className="mt-2">
         <p className="label mb-2">Your services in this bundle <span className="text-ink-faint">({serviceIds.length} selected · pick 2+)</span></p>

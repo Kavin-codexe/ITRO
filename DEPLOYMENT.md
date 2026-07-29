@@ -113,14 +113,18 @@ npx prisma generate
 # 5. Apply the database schema (see §8 for the drift caveat)
 npx prisma migrate deploy
 
-# 6. Compile TypeScript → dist/
-npm run build
-
-# 7. Start under a process manager
-pm2 start dist/index.js --name itro-api --update-env
+# 6. Start under a process manager.
+#    The server runs TypeScript directly via tsx (ESM) — no compile/dist step.
+#    Run `npm start` through PM2 so it uses the package.json start script:
+pm2 start npm --name itro-api -- start
 pm2 save
 pm2 startup     # enable on boot
 ```
+
+> **Why `tsx`, not `node dist/`?** The app is ESM. `tsc` output leaves relative imports
+> without `.js` extensions, which Node's ESM loader rejects at runtime
+> (`ERR_MODULE_NOT_FOUND`). Running via `tsx` (already a production dependency) resolves
+> this exactly like dev. `npm run typecheck` still catches type errors in CI.
 
 The API now listens on `http://127.0.0.1:$PORT` and exposes:
 - `GET /api/health` — health check
@@ -129,13 +133,10 @@ The API now listens on `http://127.0.0.1:$PORT` and exposes:
 
 ### 5.2 Managed PaaS (Render / Railway / Azure App Service)
 
-1. Add a `postinstall` hook so the Prisma client is generated on every deploy — in `server/package.json`:
-   ```json
-   "scripts": { "postinstall": "prisma generate" }
-   ```
+1. `npm run build` already runs `prisma generate` (so the client is generated on deploy).
 2. Create a **Web Service** with root directory `rix-platform/server`:
    - **Build command:** `npm install && npm run build`
-   - **Start command:** `npm start`  (runs `node dist/index.js`)
+   - **Start command:** `npm start`  (runs `tsx src/index.ts` — no dist)
 3. Add all §4.1 environment variables in the service settings.
 4. Run `npx prisma migrate deploy` once (release command / one-off job).
 5. Point the health check to `/api/health`.

@@ -631,6 +631,7 @@ model Industry {
   tests     TestDefinition[]
   packages  TestPackage[]
   testRequests TestRequest[]
+  serviceBundles ServiceBundle[]
 }
 
 model IndustryStandard {
@@ -850,6 +851,8 @@ model ServiceBundle {
   id            String   @id @default(cuid())
   institutionId String
   institution   Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  industryId    String?                // domain the bundle is browsed under
+  industry      Industry? @relation(fields: [industryId], references: [id], onDelete: SetNull)
   slug          String   @unique
   name          String
   description   String?

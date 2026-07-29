@@ -2,13 +2,40 @@ import { useMemo } from "react";
 import { useParams, Navigate, Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
-  ArrowRight, ShieldCheck, HelpCircle, Search, FlaskConical, Package, Clock, Layers,
+  ArrowRight, ShieldCheck, HelpCircle, Search, FlaskConical, Package, Clock, Layers, Boxes, TrendingDown, Building2,
 } from "lucide-react";
 import { fetchIndustryDetail } from "@/lib/catalog";
+import { fetchBrowseBundles } from "@/lib/bundles";
 import { iconFor } from "@/lib/industryIcons";
 import { useSeo } from "@/lib/useSeo";
-import { LoadingBlock, ErrorState } from "@/components/ui";
+import { money } from "@/lib/format";
+import { LoadingBlock, ErrorState, Badge } from "@/components/ui";
 import HeroArt from "@/components/HeroArt";
+
+function IndustryBundles({ slug }: { slug: string }) {
+  const { data: bundles } = useQuery({ queryKey: ["industry-bundles", slug], queryFn: () => fetchBrowseBundles(slug) });
+  if (!bundles || bundles.length === 0) return null;
+  return (
+    <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+      <span className="text-xs font-semibold uppercase tracking-wider text-brand-600">Lab bundles</span>
+      <h2 className="mt-1 text-2xl font-bold tracking-tight text-ink sm:text-3xl">Bundled offers from labs</h2>
+      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {bundles.slice(0, 6).map((b) => (
+          <Link key={b.id} to={`/institutions/${b.institution?.slug}`} className="group rounded-xl border border-brand-200 bg-brand-50/40 p-4 transition hover:shadow-pop">
+            <div className="flex items-center gap-1.5"><Badge tone="brand"><TrendingDown className="mr-1 inline h-3 w-3" />{b.discountPct}% off</Badge></div>
+            <p className="mt-2 font-semibold text-ink group-hover:text-brand-700">{b.name}</p>
+            <span className="inline-flex items-center gap-1 text-xs text-ink-muted"><Building2 className="h-3 w-3" /> {b.institution?.name}</span>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="text-lg font-bold text-ink">{money(b.quote.bundlePrice, b.institution?.currency)}</span>
+              {b.quote.savings > 0 && <span className="text-xs text-ink-faint line-through">{money(b.quote.gross, b.institution?.currency)}</span>}
+              <span className="text-xs text-ink-faint">· {b.quote.items.length} tests</span>
+            </div>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 export default function Industry() {
   const { slug = "" } = useParams();
@@ -125,6 +152,9 @@ export default function Industry() {
           </div>
         </section>
       )}
+
+      {/* Lab bundles for this industry */}
+      <IndustryBundles slug={ind.slug} />
 
       {/* Standards */}
       <section className="border-y border-surface-border bg-white">

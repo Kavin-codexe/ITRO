@@ -40,16 +40,23 @@ async function quoteBundle(bundle: { discountPct: number; institution: any; item
   return { items, gross, bundlePrice: bundled, savings: gross - bundled, discountPct: bundle.discountPct };
 }
 
-const bundleInclude = { items: { include: { service: true } }, institution: true } as const;
+const bundleInclude = { items: { include: { service: true } }, institution: true, industry: { select: { slug: true, title: true } } } as const;
 
 const bundleSchema = z.object({
   name: z.string().min(1),
   description: z.string().nullable().optional(),
+  industrySlug: z.string().nullable().optional(),
   discountPct: z.number().min(0).max(100),
   serviceIds: z.array(z.string()).min(1),
   images: z.array(z.string()).optional(),
   isActive: z.boolean().optional(),
 });
+
+async function resolveIndustryId(slug: string | null | undefined): Promise<string | null> {
+  if (!slug) return null;
+  const ind = await prisma.industry.findUnique({ where: { slug } });
+  return ind?.id ?? null;
+}
 
 async function assertServicesOwned(serviceIds: string[], institutionId: string) {
   const count = await prisma.service.count({ where: { id: { in: serviceIds }, institutionId } });
@@ -73,6 +80,7 @@ bundlesRouter.post("/bundles", requireAuth, requireRole(...providerRoles), async
   const bundle = await prisma.serviceBundle.create({
     data: {
       institutionId: instId, slug, name: body.name, description: body.description ?? null,
+      industryId: await resolveIndustryId(body.industrySlug),
       discountPct: body.discountPct, images: body.images ?? [], isActive: body.isActive ?? true,
       items: { create: [...new Set(body.serviceIds)].map((serviceId) => ({ serviceId })) },
     },
@@ -96,6 +104,7 @@ bundlesRouter.patch("/bundles/:id", requireAuth, requireRole(...providerRoles), 
   const body = bundleSchema.partial().parse(req.body);
   const data: Record<string, unknown> = {};
   for (const k of ["name", "description", "discountPct", "images", "isActive"] as const) if (body[k] !== undefined) data[k] = body[k];
+  if (body.industrySlug !== undefined) data.industryId = await resolveIndustryId(body.industrySlug);
   if (body.serviceIds) {
     await assertServicesOwned(body.serviceIds, instId);
     await prisma.serviceBundleItem.deleteMany({ where: { bundleId: req.params.id } });
@@ -121,8 +130,24 @@ bundlesRouter.get("/bundles/lab/:slug", async (req, res) => {
   const bundles = await prisma.serviceBundle.findMany({ where: { institutionId: inst.id, isActive: true }, include: bundleInclude });
   res.json(await Promise.all(bundles.map(async (b) => ({
     id: b.id, slug: b.slug, name: b.name, description: b.description, images: b.images, discountPct: b.discountPct,
-    quote: await quoteBundle(b),
+    industry: b.industry, quote: await quoteBundle(b),
   }))));
+});
+
+// GET /bundles/browse?industry=slug — all active bundles across published labs (exchange)
+bundlesRouter.get("/bundles/browse", async (req, res) => {
+  const industrySlug = typeof req.query.industry === "string" ? req.query.industry : undefined;
+  const where: any = { isActive: true, institution: { isPublished: true, onExchange: true } };
+  if (industrySlug) where.industry = { slug: industrySlug };
+  const bundles = await prisma.serviceBundle.findMany({ where, orderBy: { createdAt: "desc" }, take: 60, include: bundleInclude });
+  const out = await Promise.all(bundles.map(async (b) => ({
+    id: b.id, slug: b.slug, name: b.name, description: b.description, images: b.images, discountPct: b.discountPct,
+    industry: b.industry,
+    institution: { name: b.institution.name, slug: b.institution.slug, city: b.institution.city, state: b.institution.state, currency: b.institution.currency },
+    quote: await quoteBundle(b),
+  })));
+  // Only bundles that actually have priced members are useful.
+  res.json(out.filter((b) => b.quote.items.length > 0));
 });
 
 // GET /bundles/public/:slug — public bundle detail
@@ -133,6 +158,7 @@ bundlesRouter.get("/bundles/public/:slug", async (req, res) => {
   if (!inst.isPublished || !inst.onExchange) throw new AppError(404, "Bundle not found");
   res.json({
     id: b.id, slug: b.slug, name: b.name, description: b.description, images: b.images, discountPct: b.discountPct,
+    industry: b.industry,
     institution: { id: inst.id, name: inst.name, slug: inst.slug, city: inst.city, state: inst.state, currency: inst.currency },
     quote: await quoteBundle(b),
   });
