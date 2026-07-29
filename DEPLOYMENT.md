@@ -100,31 +100,36 @@ rix-platform/
 ```bash
 # 1. Get the code
 git clone https://github.com/BOSTONHANA/ITRO.git
-cd ITRO/rix-platform/server   # (path may be rix-platform/server depending on clone root)
+cd ITRO/server
 
-# 2. Install dependencies
+# 2. Install dependencies (root is an npm workspace: run `npm ci` from repo root instead
+#    if you also need the web/ workspace installed)
 npm ci
 
-# 3. Generate the Prisma client
-npx prisma generate
+# 3. Create server/.env with the production values from §4.1
 
-# 4. Create server/.env with the production values from §4.1
+# 4. Build: generates the Prisma client, type-checks, and bundles src/ into dist/index.js
+npm run build
 
 # 5. Apply the database schema (see §8 for the drift caveat)
 npx prisma migrate deploy
 
-# 6. Start under a process manager.
-#    The server runs TypeScript directly via tsx (ESM) — no compile/dist step.
-#    Run `npm start` through PM2 so it uses the package.json start script:
+# 6. Start under a process manager. `npm start` runs `node dist/index.js`.
 pm2 start npm --name itro-api -- start
 pm2 save
 pm2 startup     # enable on boot
 ```
 
-> **Why `tsx`, not `node dist/`?** The app is ESM. `tsc` output leaves relative imports
-> without `.js` extensions, which Node's ESM loader rejects at runtime
-> (`ERR_MODULE_NOT_FOUND`). Running via `tsx` (already a production dependency) resolves
-> this exactly like dev. `npm run typecheck` still catches type errors in CI.
+> **Why a bundle, not raw `tsc` output?** The app is ESM (`"type": "module"`) and the
+> TypeScript source uses extensionless relative imports (e.g. `from "./env"`), which is
+> valid under `moduleResolution: "Bundler"` but which plain `tsc` output leaves unresolved
+> at runtime — Node's ESM loader doesn't guess extensions, so `node dist/index.js` used to
+> fail with `ERR_MODULE_NOT_FOUND`. `npm run build` now runs `esbuild` (see
+> `server/package.json`'s `bundle` script) to inline the whole relative-import graph into a
+> single `dist/index.js`, leaving only real npm packages (`express`, `@prisma/client`, …) as
+> imports. `npm run typecheck` (also run as part of `build`) still catches type errors.
+> Local development still uses `npm run dev` / `npm run start:dev` (both run `tsx` directly,
+> no build step needed).
 
 The API now listens on `http://127.0.0.1:$PORT` and exposes:
 - `GET /api/health` — health check
@@ -133,13 +138,35 @@ The API now listens on `http://127.0.0.1:$PORT` and exposes:
 
 ### 5.2 Managed PaaS (Render / Railway / Azure App Service)
 
-1. `npm run build` already runs `prisma generate` (so the client is generated on deploy).
-2. Create a **Web Service** with root directory `rix-platform/server`:
+1. `npm run build` runs `prisma generate`, `tsc --noEmit` (typecheck), then the `esbuild`
+   bundle, producing `dist/index.js`.
+2. Create a **Web Service** with root directory `server`:
    - **Build command:** `npm install && npm run build`
-   - **Start command:** `npm start`  (runs `tsx src/index.ts` — no dist)
+   - **Start command:** `npm start`  (runs `node dist/index.js`)
 3. Add all §4.1 environment variables in the service settings.
 4. Run `npx prisma migrate deploy` once (release command / one-off job).
 5. Point the health check to `/api/health`.
+
+### 5.3 CI/CD (Jenkins)
+
+A `Jenkinsfile` at the repo root drives build + deploy for both `server/` and `web/`.
+Key points (see the file for full detail — search "ADJUST ME" for anything host-specific
+you still need to confirm):
+
+- **Parameters:** `BRANCH` or `COMMIT_ID` to pick what to build, `ENVIRONMENT` (currently
+  only `production` is wired up), `BUILD_OPTION` (`frontend` / `backend` / `both` /
+  `sonarqube`), and an optional SonarQube scan.
+- **Backend deploy stage:** `rsync`s `server/` (excluding `node_modules`, `.env`, `uploads`)
+  to the target host, then over SSH runs `npm ci`, `prisma generate`,
+  `prisma migrate deploy`, `npm run build` (the esbuild bundle from §5.1), and
+  `pm2 restart itro-api` (falling back to `pm2 start dist/index.js` if the process doesn't
+  exist yet), followed by `pm2 save`.
+- **Frontend deploy stage:** builds `web/` with the environment's `VITE_API_URL` baked in,
+  then `rsync`s `web/dist/` to the target host.
+- **Health check stage:** curls `${VITE_API_URL}/health` after deploy.
+- Auth to both GitHub and the deploy host relies on the Jenkins agent's own SSH key being
+  pre-authorized — no Jenkins credential store lookups for those. SonarQube uses a Jenkins
+  secret-text credential (`sonarqube_tokan_ITRO`).
 
 ---
 
