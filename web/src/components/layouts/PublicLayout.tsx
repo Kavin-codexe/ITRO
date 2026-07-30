@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import clsx from "clsx";
-import { Menu, X, ChevronDown, Mail, Building2, LifeBuoy, Boxes, UserCog, ShoppingBag, ShoppingCart, Package } from "lucide-react";
+import { Menu, X, ChevronDown, Mail, Building2, LifeBuoy, Boxes, UserCog, ShoppingBag, ShoppingCart, Package, Cpu } from "lucide-react";
 import { useConfig } from "@/lib/useConfig";
 import { useAuth, isBuyer, isPlatform, isOperator, isAdmin } from "@/lib/auth";
 import { useQuery } from "@tanstack/react-query";
 import { INDUSTRIES } from "@/lib/taxonomy";
 import { fetchTechnologies } from "@/lib/catalog";
+import { iconFor } from "@/lib/industryIcons";
 import { fetchCart } from "@/lib/queries";
 import { Logo } from "@/components/Logo";
 import GlobalSearch from "@/components/GlobalSearch";
@@ -15,7 +16,7 @@ export default function PublicLayout() {
   const { config } = useConfig();
   const { user } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [menu, setMenu] = useState<"browse" | "ind" | "signup" | null>(null);
+  const [menu, setMenu] = useState<"catalog" | "tech" | "ind" | "signup" | null>(null);
   const [mobileSection, setMobileSection] = useState<"tech" | "ind" | null>(null);
   const isHome = useLocation().pathname === "/";
   const navTrigger = (active: boolean) => clsx(
@@ -52,28 +53,51 @@ export default function PublicLayout() {
 
           {/* Desktop nav */}
           <nav className="ml-auto hidden items-center gap-1 md:flex" onMouseLeave={() => setMenu(null)}>
-            {/* Browse (Catalog + Technologies consolidated) */}
-            <div className="relative" onMouseEnter={() => setMenu("browse")}>
-              <button className={navTrigger(menu === "browse")}>
-                Browse <ChevronDown className={clsx("h-4 w-4 transition", menu === "browse" && "rotate-180")} />
+            {/* Catalog (its own menu with a sub-menu) */}
+            <div className="relative" onMouseEnter={() => setMenu("catalog")}>
+              <button className={navTrigger(menu === "catalog")}>
+                Catalog <ChevronDown className={clsx("h-4 w-4 transition", menu === "catalog" && "rotate-180")} />
               </button>
-              {menu === "browse" && (
-                <div className="absolute left-0 top-full w-[600px] pt-2">
-                  <div className="card grid grid-cols-2 gap-3 p-3 shadow-pop animate-fade-in">
-                    <div>
-                      <p className="px-3 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wider text-ink-faint">Catalog</p>
-                      <BrowseLink to="/exchange" icon={<Boxes className="h-5 w-5" />} title="Tests & Services" sub="Instruments, testing & analysis" onClick={() => setMenu(null)} />
-                      <BrowseLink to="/packages" icon={<Package className="h-5 w-5" />} title="Certification Packages" sub="Bundled test programs, priced live" onClick={() => setMenu(null)} />
-                      <BrowseLink to="/experts" icon={<UserCog className="h-5 w-5" />} title="Experts & Resources" sub="Specialist manpower" onClick={() => setMenu(null)} />
-                    </div>
-                    <div>
-                      <p className="px-3 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wider text-ink-faint">Technologies</p>
-                      <div className="max-h-64 overflow-auto">
-                        {techs.map((t) => (
-                          <Link key={t.slug} to={techHref(t.slug)} onClick={() => setMenu(null)} className="block rounded-lg px-3 py-2 text-sm text-ink-soft hover:bg-surface-muted">{t.title}</Link>
-                        ))}
+              {menu === "catalog" && (
+                <div className="absolute left-0 top-full w-[340px] pt-2">
+                  <div className="card p-3 shadow-pop animate-fade-in">
+                    <BrowseLink to="/exchange" icon={<Boxes className="h-5 w-5" />} title="Tests & Services" sub="Instruments, testing & analysis" onClick={() => setMenu(null)} />
+                    <BrowseLink to="/exchange?tab=bundles" icon={<ShoppingBag className="h-5 w-5" />} title="Bundles" sub="Lab bundles at a combined discount" onClick={() => setMenu(null)} />
+                    <BrowseLink to="/equipment" icon={<Cpu className="h-5 w-5" />} title="Equipment & Machines" sub="Instruments available for rent" onClick={() => setMenu(null)} />
+                    <BrowseLink to="/packages" icon={<Package className="h-5 w-5" />} title="Certification Packages" sub="Bundled test programs, priced live" onClick={() => setMenu(null)} />
+                    <BrowseLink to="/experts" icon={<UserCog className="h-5 w-5" />} title="Experts & Resources" sub="Specialist manpower" onClick={() => setMenu(null)} />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Technology (its own menu) */}
+            <div className="relative" onMouseEnter={() => setMenu("tech")}>
+              <button className={navTrigger(menu === "tech")}>
+                Technology <ChevronDown className={clsx("h-4 w-4 transition", menu === "tech" && "rotate-180")} />
+              </button>
+              {menu === "tech" && (
+                <div className="absolute left-0 top-full w-[560px] pt-2">
+                  <div className="card p-3 shadow-pop animate-fade-in">
+                    {techs.length === 0 ? (
+                      <p className="px-3 py-2 text-sm text-ink-muted">No technologies listed yet.</p>
+                    ) : (
+                      <div className="grid max-h-80 grid-cols-2 gap-1 overflow-auto">
+                        {techs.map((t) => {
+                          const TechIcon = iconFor(t.icon);
+                          return (
+                            <Link key={t.slug} to={techHref(t.slug)} onClick={() => setMenu(null)}
+                              className="flex items-start gap-3 rounded-lg p-3 hover:bg-surface-muted transition">
+                              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600"><TechIcon className="h-5 w-5" /></span>
+                              <span>
+                                <span className="block text-sm font-semibold text-ink">{t.title}</span>
+                                {t.blurb && <span className="block text-xs text-ink-muted line-clamp-1">{t.blurb}</span>}
+                              </span>
+                            </Link>
+                          );
+                        })}
                       </div>
-                    </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -168,6 +192,8 @@ export default function PublicLayout() {
             </MobileSection>
             <p className="px-3 pt-2 text-xs font-semibold uppercase tracking-wide text-ink-faint">Catalog</p>
             <Link to="/exchange" onClick={() => setMobileOpen(false)} className="block rounded-lg px-3 py-2 text-sm text-ink-soft hover:bg-surface-muted">Services &amp; Testing</Link>
+            <Link to="/exchange?tab=bundles" onClick={() => setMobileOpen(false)} className="block rounded-lg px-3 py-2 text-sm text-ink-soft hover:bg-surface-muted">Bundles</Link>
+            <Link to="/equipment" onClick={() => setMobileOpen(false)} className="block rounded-lg px-3 py-2 text-sm text-ink-soft hover:bg-surface-muted">Equipment &amp; Machines</Link>
             <Link to="/packages" onClick={() => setMobileOpen(false)} className="block rounded-lg px-3 py-2 text-sm text-ink-soft hover:bg-surface-muted">Certification Packages</Link>
             <Link to="/experts" onClick={() => setMobileOpen(false)} className="block rounded-lg px-3 py-2 text-sm text-ink-soft hover:bg-surface-muted">Skilled Resources</Link>
             <Link to="/providers" onClick={() => setMobileOpen(false)} className="mt-1 block px-3 py-2.5 text-sm font-medium text-ink">Labs</Link>

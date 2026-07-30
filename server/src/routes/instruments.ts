@@ -178,6 +178,66 @@ instrumentsRouter.get("/public/:id", async (req, res) => {
   });
 });
 
+// GET /instruments/browse?q=&category=&industry= — PUBLIC catalog of equipment /
+// machines available for rent across all published, on-exchange labs.
+instrumentsRouter.get("/browse", async (req, res) => {
+  const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
+  const category = typeof req.query.category === "string" ? req.query.category : "";
+  const industry = typeof req.query.industry === "string" ? req.query.industry : "";
+
+  const where: any = {
+    status: { not: "OFFLINE" },
+    facility: { institution: { isPublished: true, onExchange: true } },
+  };
+  if (category) where.category = category;
+  if (industry) where.industries = { has: industry };
+  if (q) where.OR = [
+    { name: { contains: q, mode: "insensitive" } },
+    { make: { contains: q, mode: "insensitive" } },
+    { model: { contains: q, mode: "insensitive" } },
+    { category: { contains: q, mode: "insensitive" } },
+  ];
+
+  const items = await prisma.instrument.findMany({
+    where,
+    orderBy: [{ name: "asc" }],
+    take: 120,
+    include: { facility: { include: { institution: { select: { name: true, slug: true, city: true, state: true, currency: true } } } } },
+  });
+
+  // Distinct category facet across all browsable equipment (ignores current filters).
+  const all = await prisma.instrument.findMany({
+    where: { status: { not: "OFFLINE" }, facility: { institution: { isPublished: true, onExchange: true } } },
+    select: { category: true },
+  });
+  const categories = [...new Set(all.map((i) => i.category).filter(Boolean))].sort();
+
+  res.json({
+    categories,
+    total: items.length,
+    data: items.map((i) => ({
+      id: i.id,
+      name: i.name,
+      category: i.category,
+      make: i.make,
+      model: i.model,
+      status: i.status,
+      hourlyRate: i.hourlyRate,
+      images: i.images,
+      imageUrl: i.imageUrl,
+      trainingRequired: i.trainingRequired,
+      institution: {
+        name: i.facility.institution.name,
+        slug: i.facility.institution.slug,
+        city: i.facility.institution.city,
+        state: i.facility.institution.state,
+        currency: i.facility.institution.currency,
+      },
+      facility: { name: i.facility.name, location: i.facility.location },
+    })),
+  });
+});
+
 // GET /instruments/:id/availability?days=10 — PUBLIC engine-driven capacity grid.
 instrumentsRouter.get("/:id/availability", async (req, res) => {
   const inst = await prisma.instrument.findUnique({ where: { id: req.params.id } });

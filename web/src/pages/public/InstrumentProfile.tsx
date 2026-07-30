@@ -1,13 +1,13 @@
 import { useState } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link, useNavigate, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft, ShieldCheck, Building2, MapPin, Cpu, Wrench, CalendarCheck,
   ListChecks, Factory, X, ChevronLeft, ChevronRight, ArrowRight, Layers,
-  BadgeCheck, FileText, Download, ReceiptText, Star, FlaskConical,
+  BadgeCheck, FileText, Download, ReceiptText, Star, FlaskConical, AlertTriangle,
 } from "lucide-react";
 import clsx from "clsx";
-import { fetchPublicInstrument } from "@/lib/queries";
+import { fetchPublicInstrument, fetchInstrumentAvailability } from "@/lib/queries";
 import { money, dateShort } from "@/lib/format";
 import { imageForCategory } from "@/lib/imagery";
 import { RatingStars } from "@/components/RatingStars";
@@ -34,7 +34,10 @@ function renderSpec(v: unknown): string {
 
 export default function InstrumentProfile() {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const location = useLocation();
   const [lightbox, setLightbox] = useState<number | null>(null);
+  const goBack = () => (location.key !== "default" ? navigate(-1) : navigate("/exchange?tab=equipment"));
 
   const { data: inst, isLoading, isError, error } = useQuery({
     queryKey: ["public-instrument", id],
@@ -58,9 +61,9 @@ export default function InstrumentProfile() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-      <Link to="/exchange" className="mb-5 inline-flex items-center gap-1.5 text-sm text-ink-muted hover:text-ink">
-        <ArrowLeft className="h-4 w-4" /> Back to exchange
-      </Link>
+      <button onClick={goBack} className="mb-5 inline-flex items-center gap-1.5 text-sm text-ink-muted hover:text-ink">
+        <ArrowLeft className="h-4 w-4" /> Back to catalog
+      </button>
 
       {/* Banner */}
       <div className="relative overflow-hidden rounded-2xl">
@@ -119,6 +122,9 @@ export default function InstrumentProfile() {
               <p className="text-ink-soft">{inst.description}</p>
             </Card>
           )}
+
+          {/* Availability calendar */}
+          <InstrumentAvailability instrumentId={inst.id} />
 
           {/* Applications */}
           {inst.applications && inst.applications.length > 0 && (
@@ -455,6 +461,83 @@ export default function InstrumentProfile() {
         </div>
       )}
     </div>
+  );
+}
+
+function InstrumentAvailability({ instrumentId }: { instrumentId: string }) {
+  const { data, isLoading } = useQuery({
+    queryKey: ["instrument-availability", instrumentId],
+    queryFn: () => fetchInstrumentAvailability(instrumentId, 8),
+    enabled: !!instrumentId,
+  });
+  if (isLoading) return <Card className="card-pad"><h2 className="section-title mb-3">Availability</h2><div className="skeleton h-24 w-full" /></Card>;
+  if (!data) return null;
+
+  const isThroughput = (data as any).capacityType === "THROUGHPUT";
+  const days = ((data as any).days as any[] ?? []).slice(0, 7);
+  const nextAvailable = (data as any).nextAvailable as string | null;
+
+  return (
+    <Card className="card-pad">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <CalendarCheck className="h-4 w-4 text-brand-600" />
+          <h2 className="section-title">Availability schedule</h2>
+        </div>
+        {nextAvailable && (
+          <span className="badge-brand"><CalendarCheck className="h-3.5 w-3.5" /> Available from {dateShort(nextAvailable)}</span>
+        )}
+      </div>
+
+      {(data as any).inMaintenanceNow && (
+        <p className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-surface-border bg-surface-muted px-2.5 py-1 text-xs font-medium text-ink-soft">
+          <AlertTriangle className="h-3.5 w-3.5" /> Instrument is currently in a maintenance window.
+        </p>
+      )}
+
+      {isThroughput ? (
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+          {days.map((d: any) => (
+            <div key={d.date} className="rounded-lg border border-surface-border p-2 text-center">
+              <p className="text-xs font-semibold text-ink">{d.weekday}</p>
+              <p className="mb-2 text-[11px] text-ink-faint">{dateShort(d.date).replace(/ \d{4}$/, "")}</p>
+              {d.closed ? (
+                <p className="text-[11px] text-ink-faint">Closed</p>
+              ) : (
+                <p className={clsx("text-sm font-semibold", d.remaining > 0 ? "text-brand-700" : "text-ink-faint")}>
+                  {d.remaining}/{d.capacity}
+                  <span className="block text-[10px] font-normal text-ink-muted">units left</span>
+                </p>
+              )}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-7">
+          {days.map((d: any) => (
+            <div key={d.date} className="rounded-lg border border-surface-border p-2">
+              <p className="text-center text-xs font-semibold text-ink">{d.weekday}</p>
+              <p className="mb-2 text-center text-[11px] text-ink-faint">{dateShort(d.date).replace(/ \d{4}$/, "")}</p>
+              <div className="space-y-1">
+                {d.closed ? (
+                  <p className="text-center text-[11px] text-ink-faint">Closed</p>
+                ) : (
+                  (d.slots ?? []).slice(0, 6).map((s: any) => (
+                    <div key={s.start} className={clsx(
+                      "rounded px-1.5 py-1 text-center text-[11px] font-medium",
+                      s.available ? "bg-brand-50 text-brand-700" : "bg-surface-muted text-ink-faint line-through"
+                    )}>
+                      {s.start}
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <p className="mt-3 text-xs text-ink-faint">Live capacity from the facility calendar — honours opening hours, holidays and maintenance. Confirm your window on quote acceptance.</p>
+    </Card>
   );
 }
 

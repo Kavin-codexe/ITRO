@@ -98,11 +98,12 @@ ordersRouter.post("/:id/documents", requireAuth, docUpload.single("file"), async
   if (!req.file) throw new AppError(400, "No file uploaded (field name must be 'file')");
   const kindRaw = typeof req.body.kind === "string" ? req.body.kind : "";
   const kind = kindRaw || (isInstitution ? "DELIVERABLE" : isBuyer ? "SUPPORTING" : "OTHER");
+  const deliverable = typeof req.body.deliverable === "string" && req.body.deliverable.trim() ? req.body.deliverable.trim() : null;
   const url = `${env.publicApiUrl}/uploads/${req.file.filename}`;
   const name = req.file.originalname || req.file.filename;
   const author = await actorName(u.id);
   const doc = await prisma.orderDocument.create({
-    data: { serviceOrderId: order.id, uploadedById: u.id, authorRole: actorRole(isBuyer, isInstitution), authorName: author, kind, name, url },
+    data: { serviceOrderId: order.id, uploadedById: u.id, authorRole: actorRole(isBuyer, isInstitution), authorName: author, kind, deliverable, name, url },
   });
   await addEvent(order.id, "document_uploaded", `${author} uploaded ${name}`, u.id);
   res.status(201).json(doc);

@@ -156,6 +156,23 @@ export default function BuyerOrderDetail() {
                           <span className="text-ink-muted">You pay: <span className="font-medium text-ink">{money(l.buyerAmount, currency)}</span></span>
                         </div>
                       )}
+                      {l.intakeAnswers && l.intakeAnswers.length > 0 && (
+                        <div className="mt-3">
+                          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-faint">Information you provided</p>
+                          <dl className="grid gap-1.5 rounded-lg border border-surface-border p-3 text-xs sm:grid-cols-2">
+                            {l.intakeAnswers.map((a) => (
+                              <div key={a.name} className="flex flex-col">
+                                <dt className="text-ink-muted">{a.name}</dt>
+                                <dd className="font-medium text-ink">
+                                  {a.type === "FILE"
+                                    ? (a.answer ? <a href={a.answer} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-brand-700 hover:underline"><Download className="h-3 w-3" /> View file</a> : <span className="text-ink-faint">—</span>)
+                                    : (a.answer || <span className="text-ink-faint">—</span>)}
+                                </dd>
+                              </div>
+                            ))}
+                          </dl>
+                        </div>
+                      )}
                       {l.invoice && (
                         <p className="mt-2 text-xs text-ink-muted">
                           Invoice {l.invoice.number} · <StatusBadge status={l.invoice.status} /> · {money(l.invoice.total, l.invoice.currency)}

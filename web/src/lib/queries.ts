@@ -99,6 +99,17 @@ export const removeHoliday = (facilityId: string, hid: string) =>
 export const fetchPublicInstrument = (id: string) =>
   get<PublicInstrument>(`/instruments/public/${id}`);
 
+export interface BrowseInstrument {
+  id: string; name: string; category: string; make: string | null; model: string | null;
+  status: string; hourlyRate: number; images: string[]; imageUrl: string | null;
+  trainingRequired: boolean;
+  institution: { name: string; slug: string; city: string | null; state: string | null; currency: string };
+  facility: { name: string; location: string | null };
+}
+export interface BrowseInstrumentsResult { categories: string[]; total: number; data: BrowseInstrument[]; }
+export const fetchBrowseInstruments = (params?: { q?: string; category?: string; industry?: string }) =>
+  get<BrowseInstrumentsResult>("/instruments/browse", params);
+
 // Experts / skilled resources (admin scoped) + public
 export const fetchExperts = async (params?: object) =>
   asList(await get<Expert[] | Paginated<Expert>>("/experts", params));
@@ -124,10 +135,11 @@ export const postOrderReview = (lineId: string, body: { rating: number; comment?
   post(`/orders/${lineId}/review`, body);
 export const deleteOrderDocument = (lineId: string, docId: string) =>
   del<{ ok: boolean }>(`/orders/${lineId}/documents/${docId}`);
-export const uploadOrderDocument = async (lineId: string, file: File, kind?: string) => {
+export const uploadOrderDocument = async (lineId: string, file: File, kind?: string, deliverable?: string) => {
   const form = new FormData();
   form.append("file", file);
   if (kind) form.append("kind", kind);
+  if (deliverable) form.append("deliverable", deliverable);
   const { data } = await (await import("@/lib/api")).api.post<import("@/lib/types").OrderDocument>(`/orders/${lineId}/documents`, form);
   return data;
 };
@@ -143,12 +155,15 @@ export const updateCartItem = (lineId: string, quantity: number) =>
 export const removeCartItem = (lineId: string) => del<Order>(`/cart/items/${lineId}`);
 
 export interface SampleDeclaration { label: string; description?: string; quantity?: number; condition?: string }
+export type IntakeFieldType = "TEXT" | "TEXTAREA" | "NUMBER" | "DATE" | "SELECT" | "CHECKBOX" | "FILE";
+export interface IntakeForm { name: string; description?: string; required?: boolean; type?: IntakeFieldType; options?: string[] }
 export interface CartRequirements {
   totalSamples: number;
   items: {
     lineId: string; service: string; provider: string;
     samplesRequired: number; sampleSpec: string | null;
     destructive: boolean; returned: boolean; deliverables: string[];
+    intakeForms: IntakeForm[];
   }[];
 }
 export const fetchCartRequirements = () => get<CartRequirements>("/cart/requirements");
@@ -179,7 +194,7 @@ export const fetchLabAccreditations = (institutionId: string) => get<Accreditati
 export const createAccreditation = (institutionId: string, body: AccreditationInput) => post<AccreditationRecord>(`/institutions/${institutionId}/accreditations`, body);
 export const updateAccreditation = (accId: string, body: Partial<AccreditationInput>) => patch<AccreditationRecord>(`/institutions/accreditations/${accId}`, body);
 export const deleteAccreditation = (accId: string) => del<{ ok: boolean }>(`/institutions/accreditations/${accId}`);
-export const checkoutCart = (body?: { samples?: SampleDeclaration[]; shippingNote?: string; couponCode?: string; useCredits?: boolean }) =>
+export const checkoutCart = (body?: { samples?: SampleDeclaration[]; shippingNote?: string; couponCode?: string; useCredits?: boolean; intakeAnswers?: Record<string, Record<string, string>> }) =>
   post<Order>("/cart/checkout", body ?? {});
 
 // Platform fee config (super-admin)

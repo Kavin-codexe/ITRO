@@ -2,10 +2,12 @@ import { useRef, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowLeft, FileText, PackageCheck, Upload, CheckCircle2, XCircle,
+  ArrowLeft, FileText, PackageCheck, Upload, CheckCircle2, XCircle, Circle, Download,
 } from "lucide-react";
-import { fetchOrder } from "@/lib/queries";
+import clsx from "clsx";
+import { fetchOrder, uploadOrderDocument } from "@/lib/queries";
 import { post, uploadFile } from "@/lib/api";
+import type { OrderDocument } from "@/lib/types";
 import { orderLabel, money, dateShort, dateTime } from "@/lib/format";
 import OrderTimeline from "@/components/OrderTimeline";
 import OrderThread from "@/components/OrderThread";
@@ -137,6 +139,28 @@ export default function AdminOrderDetail() {
               </dl>
             </CardBody>
           </Card>
+
+          {order.intakeAnswers && order.intakeAnswers.length > 0 && (
+            <Card>
+              <CardBody>
+                <h2 className="section-title mb-4">Buyer's submitted information</h2>
+                <dl className="grid gap-3 sm:grid-cols-2">
+                  {order.intakeAnswers.map((a) => (
+                    <div key={a.name}>
+                      <dt className="text-xs uppercase tracking-wide text-ink-faint">{a.name}</dt>
+                      <dd className="text-sm text-ink">
+                        {a.type === "FILE"
+                          ? (a.answer ? <a href={a.answer} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-brand-700 hover:underline"><Download className="h-3.5 w-3.5" /> View file</a> : <span className="text-ink-faint">Not provided</span>)
+                          : (a.answer || <span className="text-ink-faint">Not provided</span>)}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </CardBody>
+            </Card>
+          )}
+
+          <DeliverablesChecklist lineId={order.id} deliverables={(order.service as any)?.deliverables ?? []} documents={order.documents ?? []} onChanged={invalidate} />
 
           {order.reportUrl && (
             <Card>
@@ -297,6 +321,57 @@ function Detail({ label, value, full }: { label: string; value: string; full?: b
       <dt className="text-xs font-medium uppercase tracking-wide text-ink-faint">{label}</dt>
       <dd className="mt-1 whitespace-pre-line text-sm text-ink-soft">{value}</dd>
     </div>
+  );
+}
+
+function DeliverablesChecklist({ lineId, deliverables, documents, onChanged }: {
+  lineId: string; deliverables: string[]; documents: OrderDocument[]; onChanged: () => void;
+}) {
+  const toast = useToast();
+  const [busy, setBusy] = useState<string | null>(null);
+  const inputs = useRef<Record<string, HTMLInputElement | null>>({});
+  if (!deliverables || deliverables.length === 0) return null;
+  const docFor = (d: string) => documents.find((x) => x.deliverable === d);
+  const done = deliverables.filter((d) => docFor(d)).length;
+
+  async function upload(deliverable: string, files: FileList | null) {
+    if (!files || !files[0]) return;
+    setBusy(deliverable);
+    try { await uploadOrderDocument(lineId, files[0], "DELIVERABLE", deliverable); toast.push("success", "Deliverable uploaded."); onChanged(); }
+    catch (e: any) { toast.push("error", e?.response?.data?.message || "Upload failed."); }
+    finally { setBusy(null); }
+  }
+
+  return (
+    <Card>
+      <CardBody>
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="section-title">Deliverables checklist</h2>
+          <span className={clsx("rounded-full px-2.5 py-0.5 text-xs font-semibold", done === deliverables.length ? "bg-success-soft text-success" : "bg-surface-muted text-ink-soft")}>{done}/{deliverables.length} uploaded</span>
+        </div>
+        <ul className="space-y-2">
+          {deliverables.map((d) => {
+            const doc = docFor(d);
+            return (
+              <li key={d} className="flex items-center justify-between gap-3 rounded-lg border border-surface-border px-3 py-2">
+                <span className="flex min-w-0 items-center gap-2 text-sm">
+                  {doc ? <CheckCircle2 className="h-4 w-4 shrink-0 text-success" /> : <Circle className="h-4 w-4 shrink-0 text-ink-faint" />}
+                  <span className={clsx("truncate", doc ? "text-ink" : "text-ink-soft")}>{d}</span>
+                </span>
+                <span className="flex shrink-0 items-center gap-2">
+                  {doc && <a href={doc.url} target="_blank" rel="noreferrer" className="max-w-[120px] truncate text-xs font-medium text-brand-700 hover:underline">{doc.name}</a>}
+                  <input ref={(el) => { inputs.current[d] = el; }} type="file" className="hidden" onChange={(e) => upload(d, e.target.files)} />
+                  <Button variant="secondary" className="btn-sm" loading={busy === d} onClick={() => inputs.current[d]?.click()}>
+                    <Upload className="h-3.5 w-3.5" /> {doc ? "Replace" : "Upload"}
+                  </Button>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+        {done < deliverables.length && <p className="mt-3 text-xs text-warning">Upload every deliverable before marking the order delivered.</p>}
+      </CardBody>
+    </Card>
   );
 }
 function Row({ label, value, strong }: { label: string; value: React.ReactNode; strong?: boolean }) {

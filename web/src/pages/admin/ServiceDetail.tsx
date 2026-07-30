@@ -20,6 +20,18 @@ const TABS: { key: Tab; label: string }[] = [
 ];
 const s = (v: number | null | undefined) => (v == null ? "" : String(v));
 
+type IntakeType = "TEXT" | "TEXTAREA" | "NUMBER" | "DATE" | "SELECT" | "CHECKBOX" | "FILE";
+type IntakeForm = { name: string; description: string; required: boolean; type: IntakeType; options: string[] };
+const INTAKE_TYPES: { value: IntakeType; label: string }[] = [
+  { value: "TEXT", label: "Short text" },
+  { value: "TEXTAREA", label: "Long text" },
+  { value: "NUMBER", label: "Number" },
+  { value: "DATE", label: "Date" },
+  { value: "SELECT", label: "Dropdown (choices)" },
+  { value: "CHECKBOX", label: "Yes / no" },
+  { value: "FILE", label: "File upload" },
+];
+
 export default function AdminServiceDetail() {
   const { id } = useParams<{ id: string }>();
   const nav = useNavigate();
@@ -35,8 +47,7 @@ export default function AdminServiceDetail() {
   const [isActive, setIsActive] = useState(true);
   const [pricingMode, setPricingMode] = useState("FIXED");
   const [images, setImages] = useState<string[]>([]);
-  type IntakeForm = { name: string; description: string; required: boolean };
-  const [req, setReq] = useState<{ samplesRequired: string; sampleRequirements: string; destructive: boolean; returned: boolean; deliverables: string } | null>(null);
+  const [req, setReq] = useState<{ samplesRequired: string; sampleRequirements: string; destructive: boolean; returned: boolean; deliverables: string[] } | null>(null);
   const [intakeForms, setIntakeForms] = useState<IntakeForm[]>([]);
 
   useEffect(() => {
@@ -57,9 +68,12 @@ export default function AdminServiceDetail() {
         sampleRequirements: d.sampleRequirements ?? "",
         destructive: d.sampleDestructive ?? false,
         returned: d.sampleReturned ?? false,
-        deliverables: (d.deliverables ?? []).join(", "),
+        deliverables: d.deliverables ?? [],
       });
-      setIntakeForms((d.intakeForms ?? []).map((x: any) => ({ name: x.name ?? "", description: x.description ?? "", required: !!x.required })));
+      setIntakeForms((d.intakeForms ?? []).map((x: any) => ({
+        name: x.name ?? "", description: x.description ?? "", required: !!x.required,
+        type: (x.type as IntakeType) ?? "TEXT", options: Array.isArray(x.options) ? x.options : [],
+      })));
     }
   }, [svcQ.data, f]);
 
@@ -77,8 +91,16 @@ export default function AdminServiceDetail() {
       sampleRequirements: req!.sampleRequirements.trim() || null,
       sampleDestructive: req!.destructive,
       sampleReturned: req!.returned,
-      deliverables: req!.deliverables.split(",").map((x) => x.trim()).filter(Boolean),
-      intakeForms: intakeForms.filter((x) => x.name.trim()),
+      deliverables: req!.deliverables.map((x) => x.trim()).filter(Boolean),
+      intakeForms: intakeForms
+        .filter((x) => x.name.trim())
+        .map((x) => ({
+          name: x.name.trim(),
+          description: x.description,
+          required: x.required,
+          type: x.type,
+          options: x.type === "SELECT" ? x.options.map((o) => o.trim()).filter(Boolean) : [],
+        })),
     }),
     onSuccess: () => { toast.push("success", "Service saved."); qc.invalidateQueries({ queryKey: ["service", id] }); qc.invalidateQueries({ queryKey: ["admin-services"] }); },
     onError: (e: any) => toast.push("error", e?.response?.data?.message || "Could not save."),
@@ -221,32 +243,60 @@ export default function AdminServiceDetail() {
                 <div>
                   <div className="mb-2 flex items-center justify-between">
                     <p className="label">Intake questions the buyer must answer</p>
-                    <Button variant="secondary" className="btn-sm" onClick={() => setIntakeForms([...intakeForms, { name: "", description: "", required: false }])}><Plus className="h-3.5 w-3.5" /> Add</Button>
+                    <Button variant="secondary" className="btn-sm" onClick={() => setIntakeForms([...intakeForms, { name: "", description: "", required: false, type: "TEXT", options: [] }])}><Plus className="h-3.5 w-3.5" /> Add</Button>
                   </div>
-                  {intakeForms.length === 0 ? <p className="text-sm text-ink-faint">None. Add anything you need the buyer to provide (e.g. material grade, drawing number).</p> : (
-                    <div className="space-y-2">
-                      {intakeForms.map((fm, i) => (
-                        <div key={i} className="flex items-center gap-2">
-                          <Input value={fm.name} onChange={(e) => { const a = [...intakeForms]; a[i] = { ...a[i], name: e.target.value }; setIntakeForms(a); }} placeholder="Question / form name" className="flex-1" />
-                          <Input value={fm.description} onChange={(e) => { const a = [...intakeForms]; a[i] = { ...a[i], description: e.target.value }; setIntakeForms(a); }} placeholder="Help text (optional)" className="flex-1" />
-                          <label className="flex shrink-0 items-center gap-1 text-xs text-ink-muted"><input type="checkbox" className="h-4 w-4 accent-brand-600" checked={fm.required} onChange={(e) => { const a = [...intakeForms]; a[i] = { ...a[i], required: e.target.checked }; setIntakeForms(a); }} /> req</label>
-                          <button onClick={() => setIntakeForms(intakeForms.filter((_, j) => j !== i))} className="rounded p-1 text-ink-faint hover:text-danger"><X className="h-4 w-4" /></button>
-                        </div>
-                      ))}
+                  {intakeForms.length === 0 ? <p className="text-sm text-ink-faint">None. Add anything you need the buyer to provide — a value, a date, a choice, or a file upload (e.g. material grade, drawing PDF).</p> : (
+                    <div className="space-y-3">
+                      {intakeForms.map((fm, i) => {
+                        const upd = (patch: Partial<IntakeForm>) => { const a = [...intakeForms]; a[i] = { ...a[i], ...patch }; setIntakeForms(a); };
+                        return (
+                          <div key={i} className="rounded-lg border border-surface-border p-3">
+                            <div className="flex items-start gap-2">
+                              <div className="flex-1 space-y-2">
+                                <Input value={fm.name} onChange={(e) => upd({ name: e.target.value })} placeholder="Field label (e.g. Material grade, Drawing file)" />
+                                <div className="grid gap-2 sm:grid-cols-[1fr_160px]">
+                                  <Input value={fm.description} onChange={(e) => upd({ description: e.target.value })} placeholder="Help text (optional)" />
+                                  <Select value={fm.type} onChange={(e) => upd({ type: e.target.value as IntakeType })}>
+                                    {INTAKE_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                                  </Select>
+                                </div>
+                                {fm.type === "SELECT" && (
+                                  <Input value={fm.options.join(", ")} onChange={(e) => upd({ options: e.target.value.split(",").map((o) => o.replace(/^\s+/, "")) })} placeholder="Choices, comma-separated (e.g. Steel, Aluminium, Titanium)" />
+                                )}
+                              </div>
+                              <div className="flex shrink-0 flex-col items-end gap-2">
+                                <button onClick={() => setIntakeForms(intakeForms.filter((_, j) => j !== i))} className="rounded p-1 text-ink-faint hover:text-danger"><X className="h-4 w-4" /></button>
+                                <label className="flex items-center gap-1 text-xs text-ink-muted"><input type="checkbox" className="h-4 w-4 accent-brand-600" checked={fm.required} onChange={(e) => upd({ required: e.target.checked })} /> required</label>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
               </CardBody></Card>
               <Card><CardBody className="space-y-3">
                 <Section icon={<Package className="h-4 w-4" />} title="Deliverables you provide" />
-                <Field label="Deliverables (comma-separated)" hint={reqAgg.deliverables.length ? `Catalog: ${reqAgg.deliverables.join(", ")}` : undefined}>
-                  <Input value={req.deliverables} onChange={(e) => setReq({ ...req, deliverables: e.target.value })} placeholder="Test report (PDF), Raw data, NABL certificate" />
-                </Field>
-                {req.deliverables.trim() && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {req.deliverables.split(",").map((x) => x.trim()).filter(Boolean).map((d) => <span key={d} className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700">{d}</span>)}
+                <div className="flex items-center justify-between">
+                  <p className="label">Deliverables checklist</p>
+                  <Button variant="secondary" className="btn-sm" onClick={() => setReq({ ...req, deliverables: [...req.deliverables, ""] })}><Plus className="h-3.5 w-3.5" /> Add</Button>
+                </div>
+                {reqAgg.deliverables.length > 0 && <p className="text-xs text-ink-faint">Catalog: {reqAgg.deliverables.join(", ")}</p>}
+                {req.deliverables.length === 0 ? (
+                  <p className="text-sm text-ink-faint">None yet. Add each deliverable on its own line (e.g. “Test report (PDF)”). Your uploads at delivery are checked against this list.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {req.deliverables.map((d, i) => (
+                      <div key={i} className="flex items-center gap-2">
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-50 text-xs font-semibold text-brand-700">{i + 1}</span>
+                        <Input value={d} onChange={(e) => { const a = [...req.deliverables]; a[i] = e.target.value; setReq({ ...req, deliverables: a }); }} placeholder="e.g. Test report (PDF)" className="flex-1" />
+                        <button onClick={() => setReq({ ...req, deliverables: req.deliverables.filter((_, j) => j !== i) })} className="rounded p-1 text-ink-faint hover:text-danger"><X className="h-4 w-4" /></button>
+                      </div>
+                    ))}
                   </div>
                 )}
+                <p className="text-xs text-ink-faint">Shown to buyers, and used to verify the documents you upload when delivering the order.</p>
               </CardBody></Card>
             </div>
           </div>

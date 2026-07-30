@@ -133,7 +133,7 @@ export default function TestDetail() {
 
             <div className="mt-4 space-y-4">
               {t.providers.length === 0
-                ? <div className="card p-6 text-sm text-ink-muted">No providers are currently listed for this test. Request a quote via the exchange.</div>
+                ? <div className="card p-6 text-sm text-ink-muted">No providers are currently listed for this test. Request a quote via the catalog.</div>
                 : t.providers.map((p) => <ProviderCard key={p.providerLinkId} p={p} standardCat={t.category} />)}
             </div>
           </div>

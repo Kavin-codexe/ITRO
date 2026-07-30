@@ -54,7 +54,7 @@ export default function RequestQuote() {
   return (
     <div>
       <Link to="/app/exchange" className="mb-6 inline-flex items-center gap-1.5 text-sm text-ink-muted hover:text-ink">
-        <ArrowLeft className="h-4 w-4" /> Back to exchange
+        <ArrowLeft className="h-4 w-4" /> Back to catalog
       </Link>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">

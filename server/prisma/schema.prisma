@@ -465,6 +465,9 @@ model ServiceOrder {
   ndaSigned      Boolean     @default(false)
   ndaSignedAt    DateTime?
   reportUrl      String?
+  // Buyer answers to the provider's intake questions, captured at checkout:
+  // [{ name, type, answer, required }] — answer is the file URL for FILE-type fields.
+  intakeAnswers  Json        @default("[]")
   dueAt          DateTime?
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
@@ -489,6 +492,7 @@ model OrderDocument {
   authorRole     String       // buyer | provider | platform
   authorName     String
   kind           String       @default("OTHER") // SUPPORTING | REPORT | DELIVERABLE | OTHER
+  deliverable    String?      // which deliverable-checklist item this file fulfils (provider uploads)
   name           String
   url            String
   createdAt      DateTime     @default(now())

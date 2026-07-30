@@ -4,6 +4,7 @@ import { prisma } from "../db";
 import { AppError } from "../http";
 import { requireAuth, requireRole, currentUser } from "../middleware/auth";
 import { resolveFee, computeBreakdown, discountedBase } from "../lib/pricing";
+import { ratingsForServices } from "../lib/matching";
 
 export const bundlesRouter = Router();
 
@@ -35,7 +36,12 @@ async function quoteBundle(bundle: { discountPct: number; institution: any; item
       const listPrice = computeBreakdown(base, fee).buyerAmount;
       const price = computeBreakdown(Math.round(base * factor), fee).buyerAmount;
       gross += listPrice; bundled += price;
-      return { serviceId: s.id, name: s.name, category: s.category, listPrice, price };
+      return {
+        serviceId: s.id, name: s.name, category: s.category,
+        turnaroundDays: s.turnaroundDays, accreditation: s.accreditation ?? null,
+        deliverable: s.deliverable ?? null, images: s.images ?? [],
+        listPrice, price,
+      };
     });
   return { items, gross, bundlePrice: bundled, savings: gross - bundled, discountPct: bundle.discountPct };
 }
@@ -156,10 +162,14 @@ bundlesRouter.get("/bundles/public/:slug", async (req, res) => {
   if (!b || !b.isActive) throw new AppError(404, "Bundle not found");
   const inst = b.institution;
   if (!inst.isPublished || !inst.onExchange) throw new AppError(404, "Bundle not found");
+  const quote = await quoteBundle(b);
+  // Enrich each line with its service rating (like the certification-package page).
+  const ratingMap = await ratingsForServices(quote.items.map((i) => i.serviceId));
+  quote.items = quote.items.map((i) => ({ ...i, rating: ratingMap.get(i.serviceId) ?? { avg: 0, count: 0 } }));
   res.json({
     id: b.id, slug: b.slug, name: b.name, description: b.description, images: b.images, discountPct: b.discountPct,
     industry: b.industry,
     institution: { id: inst.id, name: inst.name, slug: inst.slug, city: inst.city, state: inst.state, currency: inst.currency },
-    quote: await quoteBundle(b),
+    quote,
   });
 });

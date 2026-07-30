@@ -193,8 +193,9 @@ export interface OrderEvent {
 
 export interface OrderDocument {
   id: string; serviceOrderId: string; uploadedById?: string | null;
-  authorRole: string; authorName: string; kind: string; name: string; url: string; createdAt: string;
+  authorRole: string; authorName: string; kind: string; deliverable?: string | null; name: string; url: string; createdAt: string;
 }
+export interface IntakeAnswer { name: string; type: string; answer: string; required?: boolean }
 export interface OrderMessage {
   id: string; serviceOrderId: string; userId?: string | null;
   authorRole: string; authorName: string; body: string; createdAt: string;
@@ -205,6 +206,7 @@ export interface ServiceOrder {
   status: OrderStatus; tier: PricingTier; sampleDetails?: string; quantity: number;
   requirements?: string; quotedPrice?: number; slaDays?: number; ndaSigned: boolean;
   ndaSignedAt?: string; reportUrl?: string; dueAt?: string; createdAt: string; updatedAt: string;
+  intakeAnswers?: IntakeAnswer[];
   providerAmount?: number | null; platformFeeAmount?: number | null; buyerAmount?: number | null; listPrice?: number | null;
   service?: Service; institution?: Institution; buyer?: User;
   events?: OrderEvent[]; invoice?: Invoice; settlement?: Settlement; review?: { id: string; rating: number; comment?: string } | null;

@@ -15,8 +15,10 @@ import Industry from "@/pages/public/Industry";
 import Technology from "@/pages/public/Technology";
 import TestDetail from "@/pages/public/TestDetail";
 import PackageDetail from "@/pages/public/PackageDetail";
+import BundleDetail from "@/pages/public/BundleDetail";
 import Packages from "@/pages/public/Packages";
 import ServiceDetail from "@/pages/public/ServiceDetail";
+import Equipment from "@/pages/public/Equipment";
 import InstrumentProfile from "@/pages/public/InstrumentProfile";
 import InstitutionProfile from "@/pages/public/InstitutionProfile";
 import Providers from "@/pages/public/Providers";
@@ -88,10 +90,12 @@ export default function App() {
         <Route path="/packages" element={<Packages />} />
         <Route path="/tests/:slug" element={<TestDetail />} />
         <Route path="/packages/:slug" element={<PackageDetail />} />
+        <Route path="/bundles/:slug" element={<BundleDetail />} />
         <Route path="/providers" element={<Providers />} />
         <Route path="/experts" element={<Experts />} />
         <Route path="/experts/:id" element={<ExpertProfile />} />
         <Route path="/services/:id" element={<ServiceDetail />} />
+        <Route path="/equipment" element={<Equipment />} />
         <Route path="/instruments/:id" element={<InstrumentProfile />} />
         <Route path="/institutions/:slug" element={<InstitutionProfile />} />
       </Route>

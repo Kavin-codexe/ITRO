@@ -6,8 +6,9 @@ import { fetchServices } from "@/lib/queries";
 import type { Service } from "@/lib/types";
 import { money } from "@/lib/format";
 import { INDUSTRIES } from "@/lib/taxonomy";
+import { ImageUploader } from "@/components/ImageUploader";
 import {
-  PageHeader, Card, CardBody, Button, Field, Input, Textarea, Select, Badge, Modal,
+  PageHeader, Card, CardBody, Button, Field, Input, Select, Badge, Modal,
   LoadingBlock, EmptyState, useToast,
 } from "@/components/ui";
 
@@ -21,6 +22,7 @@ function BundleEditor({ initial, services, onClose }: { initial: Bundle | "new";
   const [industrySlug, setIndustrySlug] = useState(b?.industry?.slug ?? "");
   const [discountPct, setDiscountPct] = useState(String(b?.discountPct ?? 10));
   const [serviceIds, setServiceIds] = useState<string[]>(b?.items.map((i) => i.serviceId) ?? []);
+  const [images, setImages] = useState<string[]>(b?.images ?? []);
 
   const fixed = services.filter((s) => (s.pricingMode ?? "QUOTE") === "FIXED");
   const toggle = (id: string) => setServiceIds((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
@@ -29,7 +31,7 @@ function BundleEditor({ initial, services, onClose }: { initial: Bundle | "new";
 
   const save = useMutation({
     mutationFn: () => {
-      const body: BundleInput = { name, description: description || null, industrySlug: industrySlug || null, discountPct: Number(discountPct) || 0, serviceIds };
+      const body: BundleInput = { name, description: description || null, industrySlug: industrySlug || null, discountPct: Number(discountPct) || 0, serviceIds, images };
       return isNew ? createBundle(body) : updateBundle(b!.id, body);
     },
     onSuccess: () => { toast.push("success", isNew ? "Bundle created." : "Bundle saved."); qc.invalidateQueries({ queryKey: ["bundles"] }); onClose(); },
@@ -51,6 +53,11 @@ function BundleEditor({ initial, services, onClose }: { initial: Bundle | "new";
           </Select>
         </Field>
         <Field label="Description"><Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What this bundle covers" /></Field>
+      </div>
+
+      <div className="mt-2">
+        <ImageUploader images={images} onChange={setImages} label="Bundle image"
+          hint="Optional. Shown on the bundle card and detail page. The first image is used as the cover." />
       </div>
 
       <div className="mt-2">
@@ -107,6 +114,11 @@ export default function AdminBundles() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {bundles!.map((b) => (
             <Card key={b.id}>
+              {b.images?.[0] && (
+                <div className="aspect-[16/9] overflow-hidden rounded-t-xl bg-surface-muted">
+                  <img src={b.images[0]} alt="" className="h-full w-full object-cover" />
+                </div>
+              )}
               <CardBody>
                 <div className="flex items-start justify-between gap-2">
                   <div>

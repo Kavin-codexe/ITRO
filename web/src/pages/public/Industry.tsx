@@ -2,14 +2,14 @@ import { useMemo } from "react";
 import { useParams, Navigate, Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
-  ArrowRight, ShieldCheck, HelpCircle, Search, FlaskConical, Package, Clock, Layers, Boxes, TrendingDown, Building2,
+  ArrowRight, ShieldCheck, HelpCircle, Search, FlaskConical, Package, Clock, Layers, Boxes,
 } from "lucide-react";
 import { fetchIndustryDetail } from "@/lib/catalog";
 import { fetchBrowseBundles } from "@/lib/bundles";
+import { BundleCard } from "@/components/BundleCard";
 import { iconFor } from "@/lib/industryIcons";
 import { useSeo } from "@/lib/useSeo";
-import { money } from "@/lib/format";
-import { LoadingBlock, ErrorState, Badge } from "@/components/ui";
+import { LoadingBlock, ErrorState } from "@/components/ui";
 import HeroArt from "@/components/HeroArt";
 
 function IndustryBundles({ slug }: { slug: string }) {
@@ -20,18 +20,7 @@ function IndustryBundles({ slug }: { slug: string }) {
       <span className="text-xs font-semibold uppercase tracking-wider text-brand-600">Lab bundles</span>
       <h2 className="mt-1 text-2xl font-bold tracking-tight text-ink sm:text-3xl">Bundled offers from labs</h2>
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {bundles.slice(0, 6).map((b) => (
-          <Link key={b.id} to={`/institutions/${b.institution?.slug}`} className="group rounded-xl border border-brand-200 bg-brand-50/40 p-4 transition hover:shadow-pop">
-            <div className="flex items-center gap-1.5"><Badge tone="brand"><TrendingDown className="mr-1 inline h-3 w-3" />{b.discountPct}% off</Badge></div>
-            <p className="mt-2 font-semibold text-ink group-hover:text-brand-700">{b.name}</p>
-            <span className="inline-flex items-center gap-1 text-xs text-ink-muted"><Building2 className="h-3 w-3" /> {b.institution?.name}</span>
-            <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-lg font-bold text-ink">{money(b.quote.bundlePrice, b.institution?.currency)}</span>
-              {b.quote.savings > 0 && <span className="text-xs text-ink-faint line-through">{money(b.quote.gross, b.institution?.currency)}</span>}
-              <span className="text-xs text-ink-faint">· {b.quote.items.length} tests</span>
-            </div>
-          </Link>
-        ))}
+        {bundles.slice(0, 6).map((b) => <BundleCard key={b.id} b={b} />)}
       </div>
     </section>
   );
@@ -252,7 +241,7 @@ export default function Industry() {
           <p className="mx-auto mt-2 max-w-lg text-brand-200">Pick a test or a certification package and get matched with accredited providers in minutes.</p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <a href="#tests" className="btn-primary bg-white text-brand-700 hover:bg-brand-50">Browse tests <ArrowRight className="h-4 w-4" /></a>
-            <Link to={firstCat ? `/exchange?category=${encodeURIComponent(firstCat)}` : "/exchange"} className="btn-secondary border-white/20 bg-white/10 text-white hover:bg-white/20">Explore the exchange</Link>
+            <Link to={firstCat ? `/exchange?category=${encodeURIComponent(firstCat)}` : "/exchange"} className="btn-secondary border-white/20 bg-white/10 text-white hover:bg-white/20">Explore the catalog</Link>
           </div>
         </div>
       </section>

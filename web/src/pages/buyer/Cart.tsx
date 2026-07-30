@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { ShoppingCart, Trash2, Minus, Plus, Building2, Store, FlaskConical, AlertTriangle, RotateCcw, FileCheck, Ticket, Wallet } from "lucide-react";
-import { fetchCart, updateCartItem, removeCartItem, checkoutCart, fetchCartRequirements, type SampleDeclaration } from "@/lib/queries";
+import { ShoppingCart, Trash2, Minus, Plus, Building2, Store, FlaskConical, AlertTriangle, RotateCcw, FileCheck, Ticket, Wallet, ClipboardList, Paperclip, Loader2, CheckCircle2 } from "lucide-react";
+import { fetchCart, updateCartItem, removeCartItem, checkoutCart, fetchCartRequirements, type SampleDeclaration, type IntakeForm } from "@/lib/queries";
 import { previewCartDiscount, fetchMyWallet } from "@/lib/discounts";
+import { uploadFile } from "@/lib/api";
 import type { Order, ServiceOrder } from "@/lib/types";
 import { money } from "@/lib/format";
 import {
-  PageHeader, Card, CardBody, Button, Input, Textarea, LoadingBlock, ErrorState, EmptyState, useToast,
+  PageHeader, Card, CardBody, Button, Input, Textarea, Select, LoadingBlock, ErrorState, EmptyState, useToast,
 } from "@/components/ui";
 
 export default function BuyerCart() {
@@ -24,6 +25,10 @@ export default function BuyerCart() {
 
   const [samples, setSamples] = useState<SampleDeclaration[]>([]);
   const [shippingNote, setShippingNote] = useState("");
+  // Buyer answers to each provider's intake questions: { [lineId]: { [fieldName]: value } }
+  const [intake, setIntake] = useState<Record<string, Record<string, string>>>({});
+  const setIntakeAnswer = (lineId: string, name: string, value: string) =>
+    setIntake((m) => ({ ...m, [lineId]: { ...(m[lineId] ?? {}), [name]: value } }));
   // Discounts: code + wallet credits.
   const [code, setCode] = useState("");
   const [appliedCode, setAppliedCode] = useState("");
@@ -70,6 +75,7 @@ export default function BuyerCart() {
       shippingNote: shippingNote.trim() || undefined,
       couponCode: appliedCode || undefined,
       useCredits,
+      intakeAnswers: intake,
     }),
     onSuccess: (order: Order) => {
       toast.push("success", "Order placed.");
@@ -80,6 +86,18 @@ export default function BuyerCart() {
     },
     onError: (e: any) => toast.push("error", e?.response?.data?.message || "Could not check out."),
   });
+
+  function onCheckout() {
+    for (const it of reqs?.items ?? []) {
+      for (const fm of it.intakeForms ?? []) {
+        if (fm.required && !(intake[it.lineId]?.[fm.name] ?? "").trim()) {
+          toast.push("error", `Please provide "${fm.name}" for ${it.service}.`);
+          return;
+        }
+      }
+    }
+    checkout.mutate();
+  }
 
   if (isLoading) return <LoadingBlock />;
   if (isError) return <ErrorState error={error} />;
@@ -96,8 +114,8 @@ export default function BuyerCart() {
             <EmptyState
               icon={<ShoppingCart className="h-6 w-6" />}
               title="Your cart is empty"
-              description="Browse the exchange and add services to your order."
-              action={<Link to="/app/exchange" className="btn-primary btn-sm"><Store className="h-4 w-4" /> Browse exchange</Link>}
+              description="Browse the catalog and add services to your order."
+              action={<Link to="/app/exchange" className="btn-primary btn-sm"><Store className="h-4 w-4" /> Browse catalog</Link>}
             />
           </CardBody>
         </Card>
@@ -240,6 +258,8 @@ export default function BuyerCart() {
               </div>
             </CardBody>
           </Card>
+
+          <IntakeSection reqs={reqs} intake={intake} setAnswer={setIntakeAnswer} />
         </div>
 
         {/* Summary */}
@@ -297,7 +317,7 @@ export default function BuyerCart() {
               <Button
                 className="mt-4 w-full"
                 loading={checkout.isPending}
-                onClick={() => checkout.mutate()}
+                onClick={onCheckout}
               >
                 Checkout
               </Button>
@@ -314,6 +334,77 @@ function Row({ label, value, strong, muted }: { label: string; value: React.Reac
     <div className="flex items-center justify-between">
       <span className="text-ink-muted">{label}</span>
       <span className={strong ? "font-semibold text-ink" : muted ? "text-ink-faint" : "text-ink-soft"}>{value}</span>
+    </div>
+  );
+}
+
+function IntakeSection({ reqs, intake, setAnswer }: {
+  reqs?: import("@/lib/queries").CartRequirements;
+  intake: Record<string, Record<string, string>>;
+  setAnswer: (lineId: string, name: string, value: string) => void;
+}) {
+  const items = (reqs?.items ?? []).filter((it) => (it.intakeForms ?? []).length > 0);
+  if (items.length === 0) return null;
+  return (
+    <Card>
+      <div className="flex items-center gap-2 border-b border-surface-border px-5 py-3">
+        <ClipboardList className="h-4 w-4 text-brand-600" />
+        <span className="font-semibold text-ink">Information the labs need</span>
+      </div>
+      <CardBody className="space-y-5">
+        {items.map((it) => (
+          <div key={it.lineId} className="space-y-3">
+            <p className="text-sm font-semibold text-ink">{it.service} <span className="font-normal text-ink-muted">· {it.provider}</span></p>
+            {it.intakeForms.map((fm) => (
+              <IntakeField key={fm.name} form={fm} value={intake[it.lineId]?.[fm.name] ?? ""} onChange={(v) => setAnswer(it.lineId, fm.name, v)} />
+            ))}
+          </div>
+        ))}
+      </CardBody>
+    </Card>
+  );
+}
+
+function IntakeField({ form, value, onChange }: { form: IntakeForm; value: string; onChange: (v: string) => void }) {
+  const toast = useToast();
+  const [uploading, setUploading] = useState(false);
+  const type = form.type ?? "TEXT";
+
+  async function onFile(files: FileList | null) {
+    if (!files || !files[0]) return;
+    setUploading(true);
+    try { const { url } = await uploadFile(files[0]); onChange(url); toast.push("success", "File uploaded."); }
+    catch (e: any) { toast.push("error", e?.response?.data?.message || "Upload failed."); }
+    finally { setUploading(false); }
+  }
+
+  return (
+    <div>
+      <label className="label mb-1 block">{form.name}{form.required && <span className="ml-0.5 text-danger">*</span>}</label>
+      {type === "TEXTAREA" ? (
+        <Textarea rows={2} value={value} onChange={(e) => onChange(e.target.value)} />
+      ) : type === "SELECT" ? (
+        <Select value={value} onChange={(e) => onChange(e.target.value)}>
+          <option value="">— Select —</option>
+          {(form.options ?? []).map((o) => <option key={o} value={o}>{o}</option>)}
+        </Select>
+      ) : type === "CHECKBOX" ? (
+        <label className="flex items-center gap-2 text-sm text-ink-soft">
+          <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={value === "Yes"} onChange={(e) => onChange(e.target.checked ? "Yes" : "")} />
+          {form.description || "Yes"}
+        </label>
+      ) : type === "FILE" ? (
+        <div className="flex items-center gap-2">
+          <label className="btn-secondary btn-sm cursor-pointer">
+            {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Paperclip className="h-4 w-4" />} {value ? "Replace file" : "Upload file"}
+            <input type="file" className="hidden" onChange={(e) => onFile(e.target.files)} />
+          </label>
+          {value && <a href={value} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline"><CheckCircle2 className="h-3.5 w-3.5" /> Uploaded</a>}
+        </div>
+      ) : (
+        <Input type={type === "NUMBER" ? "number" : type === "DATE" ? "date" : "text"} value={value} onChange={(e) => onChange(e.target.value)} />
+      )}
+      {form.description && type !== "CHECKBOX" && <p className="mt-1 text-xs text-ink-faint">{form.description}</p>}
     </div>
   );
 }

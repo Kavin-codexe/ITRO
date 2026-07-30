@@ -413,6 +413,8 @@ const createSchema = z.object({
     name: z.string().min(1),
     description: z.string().optional().default(""),
     required: z.boolean().optional().default(false),
+    type: z.enum(["TEXT", "TEXTAREA", "NUMBER", "DATE", "SELECT", "CHECKBOX", "FILE"]).optional().default("TEXT"),
+    options: z.array(z.string()).optional().default([]),
   })).optional(),
 });
 

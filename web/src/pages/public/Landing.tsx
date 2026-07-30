@@ -182,7 +182,7 @@ export default function Landing() {
         <div className="flex items-end justify-between">
           <div>
             <span className="text-xs font-semibold uppercase tracking-wider text-brand-600">Technologies</span>
-            <h2 className="mt-1 text-2xl font-bold tracking-tight text-ink sm:text-3xl">One exchange, every capability</h2>
+            <h2 className="mt-1 text-2xl font-bold tracking-tight text-ink sm:text-3xl">One catalog, every capability</h2>
             <p className="mt-2 text-ink-muted">From precision machining to electron microscopy - accredited providers, on demand.</p>
           </div>
           <Link to="/exchange" className="hidden items-center gap-1 text-sm font-semibold text-brand-700 hover:underline sm:inline-flex">
@@ -339,7 +339,7 @@ export default function Landing() {
             <div className="relative">
               <h2 className="text-2xl font-bold tracking-tight text-white">Need a test or a part?</h2>
               <p className="mt-2 max-w-md text-brand-200">Describe your requirement and get matched with accredited facilities in minutes.</p>
-              <Link to="/exchange" className="mt-6 inline-flex btn-primary bg-white text-brand-700 hover:bg-brand-50">Explore the exchange <ArrowRight className="h-4 w-4" /></Link>
+              <Link to="/exchange" className="mt-6 inline-flex btn-primary bg-white text-brand-700 hover:bg-brand-50">Explore the catalog <ArrowRight className="h-4 w-4" /></Link>
             </div>
           </div>
           <div className="card overflow-hidden bg-white p-10">

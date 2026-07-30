@@ -57,7 +57,7 @@ async function cartSampleRequirements(cart: NonNullable<Awaited<ReturnType<typeo
       destructive: s.sampleDestructive ?? t?.sampleDestructive ?? false,
       returned: s.sampleReturned ?? t?.sampleReturned ?? false,
       deliverables: (s.deliverables && s.deliverables.length ? s.deliverables : t?.deliverables) ?? [],
-      intakeForms: (s.intakeForms as { name: string; description?: string; required?: boolean }[]) ?? [],
+      intakeForms: (s.intakeForms as { name: string; description?: string; required?: boolean; type?: string; options?: string[] }[]) ?? [],
     };
   });
   const totalSamples = items.reduce((n, i) => n + (i.samplesRequired || 0), 0);
@@ -413,6 +413,8 @@ const checkoutSchema = z.object({
   shippingNote: z.string().optional(),
   couponCode: z.string().optional(),
   useCredits: z.boolean().optional(),
+  // Buyer answers to provider intake questions: { [lineId]: { [fieldName]: value } }
+  intakeAnswers: z.record(z.string(), z.record(z.string(), z.string())).optional(),
 });
 
 // POST /cart/checkout — finalize the OPEN order into a placed Order
@@ -426,6 +428,20 @@ cartRouter.post("/cart/checkout", ...buyerOnly, async (req, res) => {
   const workingLines = await buildWorkingLines(cart);
   const applied = await applyCartDiscounts(u.id, workingLines, { couponCode: body.couponCode, useCredits: body.useCredits });
   const adjByLine = new Map(workingLines.map((w) => [w.lineId, w]));
+
+  // Build & validate the buyer's answers to each provider's intake questions.
+  const intakeByLine = new Map<string, { name: string; type: string; answer: string; required: boolean }[]>();
+  for (const line of cart.lines) {
+    const forms = ((line.service.intakeForms as any[]) ?? []);
+    if (!forms.length) continue;
+    const submitted = body.intakeAnswers?.[line.id] ?? {};
+    const answers = forms.map((fm: any) => {
+      const answer = String(submitted[fm.name] ?? "").trim();
+      if (fm.required && !answer) throw new AppError(400, `"${line.service.name}": please provide "${fm.name}" before checkout.`);
+      return { name: fm.name, type: (fm.type as string) ?? "TEXT", answer, required: !!fm.required };
+    });
+    intakeByLine.set(line.id, answers);
+  }
 
   const committedLineIds: string[] = [];
   const result = await prisma.$transaction(async (tx) => {
@@ -479,7 +495,7 @@ cartRouter.post("/cart/checkout", ...buyerOnly, async (req, res) => {
         });
         await tx.serviceOrder.update({
           where: { id: line.id },
-          data: { status: "SAMPLE_AWAITED", quotedPrice: lineSubtotal },
+          data: { status: "SAMPLE_AWAITED", quotedPrice: lineSubtotal, ...(intakeByLine.has(line.id) ? { intakeAnswers: intakeByLine.get(line.id) } : {}) },
         });
         await tx.orderEvent.create({
           data: { orderId: line.id, type: "status", message: "Order placed (fixed price); invoice issued", actor: u.id },
@@ -489,7 +505,7 @@ cartRouter.post("/cart/checkout", ...buyerOnly, async (req, res) => {
         // QUOTE line: becomes an RFQ awaiting the provider's quote.
         await tx.serviceOrder.update({
           where: { id: line.id },
-          data: { status: "QUOTE_REQUESTED" },
+          data: { status: "QUOTE_REQUESTED", ...(intakeByLine.has(line.id) ? { intakeAnswers: intakeByLine.get(line.id) } : {}) },
         });
         await tx.orderEvent.create({
           data: { orderId: line.id, type: "status", message: "Quote requested", actor: u.id },

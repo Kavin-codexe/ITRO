@@ -38,8 +38,8 @@ export default function BuyerOrders() {
           <CardBody>
             <EmptyState
               title="No orders yet"
-              description="Browse the exchange, add services to your cart, and check out."
-              action={<Link to="/app/exchange" className="btn-primary btn-sm">Browse exchange</Link>}
+              description="Browse the catalog, add services to your cart, and check out."
+              action={<Link to="/app/exchange" className="btn-primary btn-sm">Browse catalog</Link>}
             />
           </CardBody>
         ) : (

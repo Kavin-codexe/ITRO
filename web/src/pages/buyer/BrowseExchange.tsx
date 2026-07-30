@@ -5,7 +5,7 @@ export default function BrowseExchange() {
   return (
     <div>
       <PageHeader
-        title="Browse Exchange"
+        title="Browse Catalog"
         subtitle="Find accredited services and request a quote."
       />
       <ExchangeBrowser linkTo={(id) => `/app/request/${id}`} />

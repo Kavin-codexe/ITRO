@@ -66,7 +66,7 @@ export default function ServiceDetail() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
       <Link to="/exchange" className="mb-5 inline-flex items-center gap-1.5 text-sm text-ink-muted hover:text-ink">
-        <ArrowLeft className="h-4 w-4" /> Back to exchange
+        <ArrowLeft className="h-4 w-4" /> Back to catalog
       </Link>
 
       {/* Banner */}
@@ -217,9 +217,6 @@ export default function ServiceDetail() {
               Certifications are declared by the facility and verified by RIX during onboarding. Scope documents are shared under NDA on quote acceptance.
             </p>
           </Card>
-
-          {/* Availability */}
-          <AvailabilitySection serviceId={service.id} schedule={service.schedule} />
 
           {/* Reviews */}
           <ReviewsSection serviceId={service.id} />
@@ -392,86 +389,6 @@ function Meter({ icon, label, pct, tone }: { icon: React.ReactNode; label: strin
   );
 }
 
-function AvailabilitySection({ serviceId, schedule }: { serviceId: string; schedule?: import("@/lib/types").ServiceSchedule }) {
-  const { data, isLoading } = useQuery({
-    queryKey: ["availability", serviceId],
-    queryFn: () => fetchServiceAvailability(serviceId, 8),
-  });
-  if (isLoading) return <Card className="card-pad"><h2 className="section-title mb-3">Availability</h2><div className="skeleton h-24 w-full" /></Card>;
-  if (!data || !data.instrumentId) return null;
-
-  const isThroughput = data.capacityType === "THROUGHPUT";
-  const days = (data.days as any[]).slice(0, 7);
-
-  return (
-    <Card className="card-pad">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="section-title">Availability schedule</h2>
-        {(schedule?.nextAvailableStart || data.nextAvailable) && (
-          <span className="badge-brand"><CalendarCheck className="h-3.5 w-3.5" /> Available from {dateShort(schedule?.nextAvailableStart ?? data.nextAvailable)}</span>
-        )}
-      </div>
-
-      {/* Computed "available from / est. completion" line. */}
-      {(schedule?.nextAvailableStart || schedule?.estimatedCompletion) && (
-        <p className="mt-2 text-sm text-ink-soft">
-          Available from <span className="font-semibold text-ink">{dateShort(schedule.nextAvailableStart)}</span>
-          {schedule.estimatedCompletion && <> · est. completion <span className="font-semibold text-ink">{dateShort(schedule.estimatedCompletion)}</span></>}
-          {schedule.queueDepth > 0 && <span className="text-ink-muted"> · {schedule.queueDepth} in queue</span>}
-        </p>
-      )}
-      {data.inMaintenanceNow && (
-        <p className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-surface-border bg-surface-muted px-2.5 py-1 text-xs font-medium text-ink-soft">
-          <AlertTriangle className="h-3.5 w-3.5" /> Instrument is currently in a maintenance window.
-        </p>
-      )}
-
-      {isThroughput ? (
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
-          {days.map((d: any) => (
-            <div key={d.date} className="rounded-lg border border-surface-border p-2 text-center">
-              <p className="text-xs font-semibold text-ink">{d.weekday}</p>
-              <p className="mb-2 text-[11px] text-ink-faint">{dateShort(d.date).replace(/ \d{4}$/, "")}</p>
-              {d.closed ? (
-                <p className="text-[11px] text-ink-faint">Closed</p>
-              ) : (
-                <p className={clsx("text-sm font-semibold", d.remaining > 0 ? "text-brand-700" : "text-ink-faint")}>
-                  {d.remaining}/{d.capacity}
-                  <span className="block text-[10px] font-normal text-ink-muted">units left</span>
-                </p>
-              )}
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-7">
-          {days.map((d: any) => (
-            <div key={d.date} className="rounded-lg border border-surface-border p-2">
-              <p className="text-center text-xs font-semibold text-ink">{d.weekday}</p>
-              <p className="mb-2 text-center text-[11px] text-ink-faint">{dateShort(d.date).replace(/ \d{4}$/, "")}</p>
-              <div className="space-y-1">
-                {d.closed ? (
-                  <p className="text-center text-[11px] text-ink-faint">Closed</p>
-                ) : (
-                  d.slots.slice(0, 6).map((s: any) => (
-                    <div key={s.start} className={clsx(
-                      "rounded px-1.5 py-1 text-center text-[11px] font-medium",
-                      s.available ? "bg-brand-50 text-brand-700" : "bg-surface-muted text-ink-faint line-through"
-                    )}>
-                      {s.start}
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-      <p className="mt-3 text-xs text-ink-faint">Live capacity from the facility calendar - honours opening hours, holidays and maintenance. Confirm your window on quote acceptance.</p>
-    </Card>
-  );
-}
-
 function NextAvailableCard({ serviceId, schedule }: { serviceId: string; schedule?: import("@/lib/types").ServiceSchedule }) {
   const { data } = useQuery({ queryKey: ["availability", serviceId], queryFn: () => fetchServiceAvailability(serviceId, 8) });
   if (!data || !data.instrumentId) return null;
@@ -553,7 +470,7 @@ function SimilarSection({ serviceId, currency, coords }:
     <Card>
       <div className="card-pad pb-3">
         <h2 className="section-title">Compare similar facilities</h2>
-        <p className="mt-1 text-sm text-ink-muted">Same service offered across the exchange - price, distance, turnaround and trust, side by side.</p>
+        <p className="mt-1 text-sm text-ink-muted">Same service offered across the catalog - price, distance, turnaround and trust, side by side.</p>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">

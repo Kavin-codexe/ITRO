@@ -1,6 +1,10 @@
 import { get, post, patch, del } from "@/lib/api";
 
-export interface BundleQuoteItem { serviceId: string; name: string; category: string; listPrice: number; price: number; }
+export interface BundleQuoteItem {
+  serviceId: string; name: string; category: string; listPrice: number; price: number;
+  turnaroundDays?: number; accreditation?: string | null; deliverable?: string | null;
+  images?: string[]; rating?: { avg: number; count: number };
+}
 export interface BundleQuote { items: BundleQuoteItem[]; gross: number; bundlePrice: number; savings: number; discountPct: number; }
 export interface BundleIndustry { slug: string; title: string; }
 export interface Bundle {
