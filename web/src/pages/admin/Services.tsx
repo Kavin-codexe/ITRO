@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, Pencil, Trash2, Package } from "lucide-react";
-import { fetchServices, fetchInstruments } from "@/lib/queries";
+import { fetchServices, fetchInstruments, fetchFacilities } from "@/lib/queries";
 import { post, patch, del } from "@/lib/api";
 import type { Service, PricingMethod, PricingMode } from "@/lib/types";
 import { money } from "@/lib/format";
@@ -26,13 +26,13 @@ interface FormState {
   name: string; category: string; description: string; deliverable: string;
   turnaroundDays: string; priceInternal: string; priceAcademic: string; priceIndustry: string;
   pricingMethod: PricingMethod; pricingMode: PricingMode; unitLabel: string; setupFee: string; minCharge: string;
-  accreditation: string; instrumentId: string; isActive: boolean;
+  accreditation: string; instrumentId: string; facilityId: string; isActive: boolean;
 }
 const EMPTY: FormState = {
   name: "", category: "", description: "", deliverable: "", turnaroundDays: "",
   priceInternal: "", priceAcademic: "", priceIndustry: "",
   pricingMethod: "FLAT", pricingMode: "QUOTE", unitLabel: "", setupFee: "", minCharge: "",
-  accreditation: "", instrumentId: "", isActive: true,
+  accreditation: "", instrumentId: "", facilityId: "", isActive: true,
 };
 
 export default function AdminServices() {
@@ -47,8 +47,10 @@ export default function AdminServices() {
 
   const { data, isLoading, isError, error } = useQuery({ queryKey: ["services"], queryFn: () => fetchServices() });
   const instrumentsQ = useQuery({ queryKey: ["instruments"], queryFn: () => fetchInstruments() });
+  const facilitiesQ = useQuery({ queryKey: ["facilities"], queryFn: fetchFacilities });
   const services = data ?? [];
   const instruments = instrumentsQ.data ?? [];
+  const facilities = facilitiesQ.data ?? [];
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ["services"] });
 
@@ -69,6 +71,7 @@ export default function AdminServices() {
         minCharge: Number(form.minCharge) || 0,
         accreditation: form.accreditation || undefined,
         instrumentId: form.instrumentId || undefined,
+        facilityId: form.facilityId || null,
         isActive: form.isActive,
         images,
       };
@@ -104,7 +107,7 @@ export default function AdminServices() {
       pricingMethod: s.pricingMethod ?? "FLAT", pricingMode: s.pricingMode ?? "QUOTE", unitLabel: s.unitLabel ?? "",
       setupFee: String(s.setupFee ?? ""), minCharge: String(s.minCharge ?? ""),
       accreditation: s.accreditation || "",
-      instrumentId: s.instrumentId || "", isActive: s.isActive,
+      instrumentId: s.instrumentId || "", facilityId: s.facilityId || "", isActive: s.isActive,
     });
     setImages(s.images ?? []);
     setModalOpen(true);
@@ -219,10 +222,22 @@ export default function AdminServices() {
           <Field label="Instrument / machine" hint="Link the machine this service runs on to enable live availability, scheduling & capacity reservation">
             <Select value={form.instrumentId} onChange={(e) => {
               const inst = instruments.find((i) => i.id === e.target.value);
-              setForm({ ...form, instrumentId: e.target.value, category: inst?.category || form.category });
+              setForm({
+                ...form,
+                instrumentId: e.target.value,
+                category: inst?.category || form.category,
+                // Follow the instrument's facility so the service is managed by that lab.
+                facilityId: inst?.facilityId || form.facilityId,
+              });
             }}>
               <option value="">None (no capacity scheduling)</option>
               {instruments.map((i) => <option key={i.id} value={i.id}>{i.name} ({i.category})</option>)}
+            </Select>
+          </Field>
+          <Field label="Facility / lab" hint="The lab that runs this service. Defaults to the instrument's facility.">
+            <Select value={form.facilityId} onChange={(e) => setForm({ ...form, facilityId: e.target.value })}>
+              <option value="">Institution-wide (no specific lab)</option>
+              {facilities.map((f) => <option key={f.id} value={f.id}>{f.name}{f.department ? ` · ${f.department}` : ""}</option>)}
             </Select>
           </Field>
 

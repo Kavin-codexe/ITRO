@@ -5,8 +5,35 @@ import { prisma } from "../db";
 import { AppError, paginate, pageResult } from "../http";
 import { requireAuth, requireRole, currentUser } from "../middleware/auth";
 import { scopedInstitutionId, requireInstitutionId } from "../lib/tenant";
+import { attachBuyerPrices } from "../lib/pricing";
 
 export const facilitiesRouter = Router();
+
+// GET /facilities/public/:id — public facility profile: the team that runs it, its
+// instruments, and the active services it offers. A facility is a first-class lab.
+facilitiesRouter.get("/public/:id", async (req, res) => {
+  const facility = await prisma.facility.findUnique({
+    where: { id: req.params.id },
+    include: {
+      institution: { select: { id: true, name: true, slug: true, city: true, state: true, country: true, currency: true, logoUrl: true, isPublished: true } },
+      instruments: { orderBy: { name: "asc" } },
+      services: { where: { isActive: true }, orderBy: { name: "asc" }, include: { instrument: true, institution: true } },
+      events: {
+        where: { isPublished: true, startAt: { gte: new Date(Date.now() - 12 * 3600 * 1000) } },
+        orderBy: { startAt: "asc" },
+        include: { _count: { select: { registrations: true } } },
+      },
+    },
+  });
+  if (!facility || !facility.institution.isPublished) throw new AppError(404, "Facility not found");
+  const services = await attachBuyerPrices(facility.services);
+  const events = facility.events.map((ev) => {
+    const registeredCount = ev._count.registrations;
+    const { _count, ...rest } = ev;
+    return { ...rest, registeredCount, spotsLeft: ev.capacity == null ? null : Math.max(0, ev.capacity - registeredCount) };
+  });
+  res.json({ ...facility, services, events });
+});
 
 // GET /facilities — own institution facilities + instrument counts
 facilitiesRouter.get(
@@ -59,6 +86,12 @@ const createSchema = z.object({
   department: z.string().optional(),
   description: z.string().optional(),
   location: z.string().optional(),
+  // Facility as a first-class lab: its own in-charge/team, contact and accreditations.
+  inchargeName: z.string().optional(),
+  contactEmail: z.string().optional(),
+  contactPhone: z.string().optional(),
+  accreditations: z.array(z.string()).optional(),
+  imageUrl: z.string().optional(),
   openingHours: openingHoursSchema.optional(),
   timezone: z.string().optional(),
 });

@@ -53,7 +53,7 @@ export default function RequestQuote() {
 
   return (
     <div>
-      <Link to="/app/exchange" className="mb-6 inline-flex items-center gap-1.5 text-sm text-ink-muted hover:text-ink">
+      <Link to="/exchange" className="mb-6 inline-flex items-center gap-1.5 text-sm text-ink-muted hover:text-ink">
         <ArrowLeft className="h-4 w-4" /> Back to catalog
       </Link>
 
@@ -75,7 +75,7 @@ export default function RequestQuote() {
                 <Textarea rows={3} placeholder="e.g. Report per ASTM E8, needed within 10 days" {...register("requirements")} />
               </Field>
               <div className="flex justify-end gap-2 pt-2">
-                <Link to="/app/exchange"><Button type="button" variant="secondary">Cancel</Button></Link>
+                <Link to="/exchange"><Button type="button" variant="secondary">Cancel</Button></Link>
                 <Button type="submit" loading={create.isPending}>Submit request</Button>
               </div>
             </form>

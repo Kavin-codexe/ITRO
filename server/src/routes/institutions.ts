@@ -29,7 +29,11 @@ institutionsRouter.get("/", async (req, res) => {
       orderBy: { name: "asc" },
       skip: p.skip,
       take: p.take,
-      include: { accreditationRecords: { orderBy: { body: "asc" } } },
+      include: {
+        accreditationRecords: { orderBy: { body: "asc" } },
+        facilities: { select: { id: true, name: true, department: true }, orderBy: { name: "asc" } },
+        _count: { select: { services: true } },
+      },
     }),
     prisma.institution.count({ where }),
   ]);
@@ -51,9 +55,21 @@ institutionsRouter.get("/:slug", async (req, res) => {
       services: { where: { isActive: true }, include: { instrument: true } },
       experts: { where: { isActive: true }, orderBy: { name: "asc" } },
       accreditationRecords: { orderBy: { body: "asc" } },
+      events: {
+        where: { isPublished: true, startAt: { gte: new Date(Date.now() - 12 * 3600 * 1000) } },
+        orderBy: { startAt: "asc" },
+        take: 12,
+        include: { facility: { select: { id: true, name: true } }, _count: { select: { registrations: true } } },
+      },
     },
   });
   if (!inst) throw new AppError(404, "Institution not found");
+
+  const events = inst.events.map((ev) => {
+    const registeredCount = ev._count.registrations;
+    const { _count, ...rest } = ev;
+    return { ...rest, registeredCount, spotsLeft: ev.capacity == null ? null : Math.max(0, ev.capacity - registeredCount) };
+  });
 
   // Aggregate rating + recent reviews across all of this provider's orders.
   const rating = await ratingForInstitution(inst.id);
@@ -87,6 +103,7 @@ institutionsRouter.get("/:slug", async (req, res) => {
 
   res.json({
     ...inst,
+    events,
     accreditationRecords: inst.accreditationRecords.map(shapeAccreditation),
     rating,
     reviews,

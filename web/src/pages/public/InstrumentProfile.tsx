@@ -1,18 +1,23 @@
 import { useState } from "react";
 import { useParams, Link, useNavigate, useLocation } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft, ShieldCheck, Building2, MapPin, Cpu, Wrench, CalendarCheck,
   ListChecks, Factory, X, ChevronLeft, ChevronRight, ArrowRight, Layers,
   BadgeCheck, FileText, Download, ReceiptText, Star, FlaskConical, AlertTriangle,
+  CreditCard, Clock, CheckCircle2, LogIn,
 } from "lucide-react";
 import clsx from "clsx";
-import { fetchPublicInstrument, fetchInstrumentAvailability } from "@/lib/queries";
+import {
+  fetchPublicInstrument, fetchInstrumentAvailability, fetchPaymentStatus,
+  checkoutBooking, verifyBookingPayment,
+} from "@/lib/queries";
 import { money, dateShort } from "@/lib/format";
 import { imageForCategory } from "@/lib/imagery";
 import { RatingStars } from "@/components/RatingStars";
-import type { DocumentType } from "@/lib/types";
-import { Card, Badge, LoadingBlock, ErrorState, StatusBadge } from "@/components/ui";
+import { useAuth } from "@/lib/auth";
+import type { DocumentType, AvailabilityDay, AvailabilitySlot } from "@/lib/types";
+import { Card, Badge, LoadingBlock, ErrorState, StatusBadge, Button, useToast } from "@/components/ui";
 
 const PRICING_LABEL: Record<string, string> = {
   FLAT: "Flat", PER_HOUR: "Per hour", PER_SAMPLE: "Per sample", PER_TEST: "Per test",
@@ -422,16 +427,7 @@ export default function InstrumentProfile() {
             </div>
           </Card>
 
-          <Card className="card-pad">
-            <div className="mb-2 flex items-center gap-2 text-sm font-medium text-ink-muted">
-              <CalendarCheck className="h-4 w-4" /> Availability
-            </div>
-            <p className="text-sm text-ink-soft">
-              {inst.status === "AVAILABLE"
-                ? "Available for booking. Request access or a service quote to schedule a slot."
-                : `Currently ${inst.status.toLowerCase()}. Contact the facility for the next available window.`}
-            </p>
-          </Card>
+          <InstrumentBooking instrumentId={inst.id} instrumentName={inst.name} hourlyRate={inst.hourlyRate} status={inst.status} />
         </div>
       </div>
 
@@ -537,6 +533,217 @@ function InstrumentAvailability({ instrumentId }: { instrumentId: string }) {
         </div>
       )}
       <p className="mt-3 text-xs text-ink-faint">Live capacity from the facility calendar — honours opening hours, holidays and maintenance. Confirm your window on quote acceptance.</p>
+    </Card>
+  );
+}
+
+function InstrumentBooking({ instrumentId, instrumentName, hourlyRate, status }: {
+  instrumentId: string; instrumentName: string; hourlyRate: number; status: string;
+}) {
+  const { user } = useAuth();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const [dayIdx, setDayIdx] = useState(0);
+  const [slotStart, setSlotStart] = useState<string | null>(null);
+  const [durationSlots, setDurationSlots] = useState(1);
+  const [pending, setPending] = useState(false);
+  const [done, setDone] = useState<null | { paid: boolean }>(null);
+
+  const bookable = status === "AVAILABLE" && hourlyRate > 0;
+
+  const { data: avail, isLoading } = useQuery({
+    queryKey: ["inst-book-avail", instrumentId],
+    queryFn: () => fetchInstrumentAvailability(instrumentId, 14),
+    enabled: bookable,
+  });
+  const { data: payStatus } = useQuery({ queryKey: ["payment-status"], queryFn: fetchPaymentStatus });
+
+  const isTimeSlot = !avail || avail.capacityType !== "THROUGHPUT";
+  const slotMinutes = avail?.slotMinutes ?? 60;
+
+  const days = ((avail?.days as AvailabilityDay[]) ?? []).filter(
+    (d) => !d.closed && (d.slots ?? []).some((s: AvailabilitySlot) => s.available)
+  );
+  const day = days[Math.min(dayIdx, Math.max(0, days.length - 1))];
+  const allDaySlots = day?.slots ?? [];
+  const slots = allDaySlots.filter((s) => s.available);
+
+  const chosen = allDaySlots.find((s) => s.startAt === slotStart && s.available) ?? slots[0];
+  const effectiveStart = chosen?.startAt ?? null;
+  const startIndex = effectiveStart ? allDaySlots.findIndex((s) => s.startAt === effectiveStart) : -1;
+  let maxDuration = 1;
+  if (startIndex >= 0) {
+    maxDuration = 0;
+    for (let i = startIndex; i < allDaySlots.length && allDaySlots[i].available && maxDuration < 8; i++) maxDuration++;
+  }
+  const dur = Math.min(durationSlots, Math.max(1, maxDuration));
+  const hours = (dur * slotMinutes) / 60;
+  const amount = Math.round(hourlyRate * hours * 100) / 100;
+  const endAt = effectiveStart ? new Date(new Date(effectiveStart).getTime() + dur * slotMinutes * 60000).toISOString() : null;
+
+  async function loadRazorpay(): Promise<boolean> {
+    if ((window as any).Razorpay) return true;
+    return new Promise((resolve) => {
+      const s = document.createElement("script");
+      s.src = "https://checkout.razorpay.com/v1/checkout.js";
+      s.onload = () => resolve(true); s.onerror = () => resolve(false);
+      document.body.appendChild(s);
+    });
+  }
+
+  async function book() {
+    if (!effectiveStart || !endAt) { toast.push("error", "Pick a time slot first."); return; }
+    setPending(true);
+    try {
+      const res = await checkoutBooking({
+        instrumentId, startAt: effectiveStart, endAt,
+        contactName: user?.name, contactEmail: user?.email,
+      });
+      if (!res.needsPayment) {
+        setDone({ paid: false });
+        toast.push("success", "Booking request sent — the facility will confirm shortly.");
+        qc.invalidateQueries({ queryKey: ["inst-book-avail", instrumentId] });
+        return;
+      }
+      const rp = res.razorpay!;
+      const loaded = await loadRazorpay();
+      if (!loaded) { toast.push("error", "Could not load the payment gateway."); return; }
+      const rz = new (window as any).Razorpay({
+        key: rp.keyId, amount: rp.amount, currency: rp.currency, name: "ITRO",
+        description: `Booking · ${instrumentName}`, order_id: rp.orderId,
+        prefill: { name: user?.name, email: user?.email },
+        theme: { color: "#0d9488" },
+        handler: async (resp: any) => {
+          try {
+            await verifyBookingPayment(res.bookingId, {
+              razorpay_order_id: resp.razorpay_order_id,
+              razorpay_payment_id: resp.razorpay_payment_id,
+              razorpay_signature: resp.razorpay_signature,
+            });
+            setDone({ paid: true });
+            toast.push("success", "Booking confirmed — payment received.");
+            qc.invalidateQueries({ queryKey: ["inst-book-avail", instrumentId] });
+          } catch (e: any) {
+            toast.push("error", e?.response?.data?.message || "Payment verification failed.");
+          }
+        },
+      });
+      rz.on("payment.failed", () => toast.push("error", "Payment failed."));
+      rz.open();
+    } catch (e: any) {
+      toast.push("error", e?.response?.data?.message || "Could not start booking.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  if (!bookable) {
+    return (
+      <Card className="card-pad">
+        <div className="mb-2 flex items-center gap-2 text-sm font-medium text-ink-muted">
+          <CalendarCheck className="h-4 w-4" /> Booking
+        </div>
+        <p className="text-sm text-ink-soft">
+          {status !== "AVAILABLE"
+            ? `Currently ${status.toLowerCase()}. Contact the facility for the next available window.`
+            : "This machine isn't set up for instant online booking. Request a service quote to schedule time."}
+        </p>
+      </Card>
+    );
+  }
+
+  if (done) {
+    return (
+      <Card className="card-pad">
+        <div className="flex items-center gap-2 text-brand-700">
+          <CheckCircle2 className="h-5 w-5" />
+          <h3 className="font-semibold">{done.paid ? "Booking confirmed" : "Request sent"}</h3>
+        </div>
+        <p className="mt-2 text-sm text-ink-soft">
+          {done.paid
+            ? "Your payment was received and the slot is reserved. Details are in your bookings."
+            : "The facility will review and confirm your booking request."}
+        </p>
+        <Link to="/app" className="btn-secondary btn-sm mt-4 inline-flex">Go to dashboard</Link>
+      </Card>
+    );
+  }
+
+  return (
+    <Card className="card-pad">
+      <div className="mb-1 flex items-center gap-2 text-sm font-semibold text-ink">
+        <CalendarCheck className="h-4 w-4 text-brand-600" /> Book this machine
+      </div>
+      <p className="text-xs text-ink-muted">{money(hourlyRate)} / hour</p>
+
+      {isLoading ? (
+        <div className="skeleton mt-4 h-28 w-full" />
+      ) : !isTimeSlot ? (
+        <p className="mt-3 text-sm text-ink-soft">This machine is booked per day. Request a service quote to schedule.</p>
+      ) : days.length === 0 ? (
+        <p className="mt-3 text-sm text-ink-soft">No open slots in the next two weeks. Check back soon or request a quote.</p>
+      ) : (
+        <div className="mt-4 space-y-3">
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-ink-muted">Date</label>
+            <div className="flex flex-wrap gap-1.5">
+              {days.slice(0, 8).map((d, i) => (
+                <button key={d.date} onClick={() => { setDayIdx(i); setSlotStart(null); setDurationSlots(1); }}
+                  className={clsx("rounded-lg border px-2.5 py-1.5 text-center text-xs font-medium leading-tight",
+                    i === dayIdx ? "border-brand-500 bg-brand-50 text-brand-700" : "border-surface-border text-ink-soft hover:border-brand-300")}>
+                  {d.weekday}<br /><span className="text-[10px] text-ink-faint">{dateShort(d.date).replace(/ \d{4}$/, "")}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-ink-muted">Start time</label>
+            <div className="flex flex-wrap gap-1.5">
+              {slots.slice(0, 12).map((s) => (
+                <button key={s.startAt} onClick={() => { setSlotStart(s.startAt ?? null); setDurationSlots(1); }}
+                  className={clsx("rounded-md border px-2 py-1 text-xs font-medium",
+                    effectiveStart === s.startAt ? "border-brand-500 bg-brand-50 text-brand-700" : "border-surface-border text-ink-soft hover:border-brand-300")}>
+                  {s.start}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-ink-muted">Duration</label>
+            <div className="flex items-center gap-2">
+              <select value={dur} onChange={(e) => setDurationSlots(Number(e.target.value))}
+                className="rounded-lg border border-surface-border px-2 py-1.5 text-sm">
+                {Array.from({ length: Math.max(1, maxDuration) }, (_, i) => i + 1).map((n) => (
+                  <option key={n} value={n}>{(n * slotMinutes) / 60} h ({n} slot{n > 1 ? "s" : ""})</option>
+                ))}
+              </select>
+              <Clock className="h-4 w-4 text-ink-faint" />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between border-t border-surface-border pt-3">
+            <span className="text-sm text-ink-muted">Total</span>
+            <span className="text-lg font-bold text-ink">{money(amount)}</span>
+          </div>
+
+          {!user ? (
+            <Link to="/login" className="btn-primary btn-sm w-full justify-center"><LogIn className="h-4 w-4" /> Sign in to book</Link>
+          ) : user.role !== "INDUSTRY_BUYER" ? (
+            <p className="rounded-lg border border-surface-border bg-surface-subtle px-3 py-2 text-xs text-ink-muted">
+              Online booking is available on buyer accounts.
+            </p>
+          ) : (
+            <Button className="w-full justify-center" loading={pending} disabled={!effectiveStart} onClick={book}>
+              <CreditCard className="h-4 w-4" /> {payStatus?.razorpay ? `Book & pay ${money(amount)}` : "Request booking"}
+            </Button>
+          )}
+          <p className="text-[11px] text-ink-faint">
+            {payStatus?.razorpay
+              ? "Secure payment via Razorpay. The slot is held while you pay."
+              : "No online payment configured — the facility will confirm your request."}
+          </p>
+        </div>
+      )}
     </Card>
   );
 }

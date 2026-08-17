@@ -2,13 +2,14 @@ import { useMemo, useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { MapPin, ShieldCheck, Building2, Package, UserCog, ArrowRight, Navigation, Search, ExternalLink, AlertTriangle, Boxes, TrendingDown, ShoppingCart } from "lucide-react";
+import { MapPin, ShieldCheck, Building2, Package, UserCog, ArrowRight, Navigation, Search, ExternalLink, AlertTriangle, Boxes, TrendingDown, ShoppingCart, CalendarDays, Users, Video } from "lucide-react";
 import { fetchInstitution } from "@/lib/queries";
 import { fetchLabBundles } from "@/lib/bundles";
-import { money } from "@/lib/format";
+import { money, dateTime } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
-import type { Facility, Service, Expert } from "@/lib/types";
+import type { Facility, Service, Expert, EventItem } from "@/lib/types";
 import ServiceCard from "@/components/ServiceCard";
+import ShareButton from "@/components/ShareButton";
 import { BundleCard } from "@/components/BundleCard";
 import { RatingStars } from "@/components/RatingStars";
 import { Card, Badge, Input, Button, LoadingBlock, ErrorState, EmptyState, useToast } from "@/components/ui";
@@ -29,14 +30,14 @@ interface InstitutionDetail {
   city?: string; state?: string; country: string; about?: string;
   latitude?: number; longitude?: number;
   logoUrl?: string; accreditations: string[]; currency: string;
-  facilities?: Facility[]; services?: Service[]; experts?: Expert[];
+  facilities?: Facility[]; services?: Service[]; experts?: Expert[]; events?: EventItem[];
   rating?: { avg: number; count: number };
   reviews?: { avg: number; count: number; distribution: Record<string, number>; items: ProviderReview[] };
   accreditationRecords?: AccreditationRecord[];
 }
 
 const RATE_LABEL: Record<string, string> = { HOURLY: "/ hr", DAILY: "/ day", PROJECT: "/ project" };
-type TabKey = "services" | "experts" | "facilities" | "reviews";
+type TabKey = "services" | "experts" | "facilities" | "events" | "reviews";
 
 export default function InstitutionProfile() {
   const { slug } = useParams<{ slug: string }>();
@@ -52,6 +53,7 @@ export default function InstitutionProfile() {
 
   const services = data?.services ?? [];
   const facilities = data?.facilities ?? [];
+  const events = data?.events ?? [];
   const experts = useMemo(() => (data?.experts ?? []).filter((e) => e.isActive), [data]);
 
   const filteredServices = useMemo(() => {
@@ -84,6 +86,7 @@ export default function InstitutionProfile() {
     { key: "services", label: "Testing services", count: services.length },
     { key: "experts", label: "Experts & team", count: experts.length },
     { key: "facilities", label: "Facilities", count: facilities.length },
+    { key: "events", label: "Events", count: events.length },
     { key: "reviews", label: "Reviews", count: data.reviews?.count ?? 0 },
   ];
 
@@ -129,6 +132,7 @@ export default function InstitutionProfile() {
               </div>
             ) : null}
           </div>
+          <div className="shrink-0"><ShareButton title={data.name} /></div>
         </div>
         {data.about && <p className="mt-5 whitespace-pre-line text-ink-soft">{data.about}</p>}
       </Card>
@@ -245,18 +249,54 @@ export default function InstitutionProfile() {
           </>
         )}
 
-        {/* Facilities */}
+        {/* Facilities — each is an independently-run lab (team, equipment & tests) */}
         {tab === "facilities" && (
           facilities.length === 0 ? (
             <Card><EmptyState icon={<Building2 className="h-6 w-6" />} title="No facilities listed" description="This provider hasn't added facilities yet." /></Card>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {facilities.map((f) => (
-                <Card key={f.id} className="p-5">
-                  <p className="font-semibold text-ink">{f.name}</p>
-                  {f.department && <p className="text-sm text-ink-muted">{f.department}</p>}
-                  {f.description && <p className="mt-2 text-sm text-ink-soft line-clamp-3">{f.description}</p>}
-                </Card>
+              {facilities.map((f) => {
+                const svcCount = services.filter((s) => s.facilityId === f.id).length;
+                const instCount = f.instruments?.length ?? 0;
+                return (
+                  <Link key={f.id} to={`/facilities/${f.id}`} className="group card p-5 transition hover:border-brand-300 hover:shadow-pop">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="font-semibold text-ink group-hover:text-brand-700">{f.name}</p>
+                      <ArrowRight className="mt-1 h-4 w-4 shrink-0 text-ink-faint transition group-hover:translate-x-0.5 group-hover:text-brand-600" />
+                    </div>
+                    {f.department && <p className="text-sm text-ink-muted">{f.department}</p>}
+                    {f.inchargeName && (
+                      <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-ink-soft">
+                        <UserCog className="h-3.5 w-3.5 text-brand-600" /> {f.inchargeName}
+                      </p>
+                    )}
+                    {f.description && <p className="mt-2 text-sm text-ink-soft line-clamp-2">{f.description}</p>}
+                    <div className="mt-3 flex flex-wrap gap-2 border-t border-surface-border pt-3 text-xs text-ink-muted">
+                      <span className="inline-flex items-center gap-1"><Boxes className="h-3.5 w-3.5" /> {instCount} equipment</span>
+                      <span className="inline-flex items-center gap-1"><Package className="h-3.5 w-3.5" /> {svcCount} service{svcCount === 1 ? "" : "s"}</span>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          )
+        )}
+
+        {/* Events */}
+        {tab === "events" && (
+          events.length === 0 ? (
+            <Card><EmptyState icon={<CalendarDays className="h-6 w-6" />} title="No upcoming events" description="This lab hasn't posted any workshops or webinars yet." /></Card>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {events.map((e) => (
+                <Link key={e.id} to={`/events/${e.slug}`} className="group card p-5 transition hover:border-brand-300 hover:shadow-pop">
+                  <p className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-700"><CalendarDays className="h-3.5 w-3.5" /> {dateTime(e.startAt)}</p>
+                  <h3 className="mt-1.5 font-semibold text-ink group-hover:text-brand-700 line-clamp-2">{e.title}</h3>
+                  <div className="mt-1.5 space-y-1 text-xs text-ink-muted">
+                    <span className="flex items-center gap-1.5">{e.mode === "ONLINE" ? <Video className="h-3.5 w-3.5" /> : <MapPin className="h-3.5 w-3.5" />} {e.mode === "ONLINE" ? "Online" : (e.location || "In person")}</span>
+                    {e.spotsLeft != null && <span className="flex items-center gap-1.5"><Users className="h-3.5 w-3.5" /> {e.spotsLeft === 0 ? "Full" : `${e.spotsLeft} spots left`}</span>}
+                  </div>
+                </Link>
               ))}
             </div>
           )

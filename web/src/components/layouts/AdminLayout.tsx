@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, BarChart3, ClipboardList, CalendarCheck, ListChecks,
-  Building2, Microscope, Package, Receipt, Users, Settings, UserCog, Ticket, Boxes,
+  Building2, Microscope, Package, Receipt, Users, Settings, UserCog, Ticket, Boxes, CalendarDays,
 } from "lucide-react";
 import DashboardShell from "./DashboardShell";
 import { NavGroup } from "./Sidebar";
@@ -29,6 +29,7 @@ const groups: NavGroup[] = [
       { to: "/admin/instruments", label: "Instruments", icon: Microscope },
       { to: "/admin/services", label: "Testing services", icon: Package },
       { to: "/admin/bundles", label: "Bundles", icon: Boxes },
+      { to: "/admin/events", label: "Events", icon: CalendarDays },
       { to: "/admin/experts", label: "Skilled Resources", icon: UserCog },
       { to: "/admin/catalog", label: "My tests", icon: ListChecks },
     ],

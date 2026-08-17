@@ -78,8 +78,8 @@ export default function Landing() {
               </h1>
             </div>
             <p className="mt-6 max-w-xl text-base text-ink-muted sm:text-lg sm:pl-6">
-              Find the exact test you need, get matched to an accredited Indian lab, ship your sample,
-              and receive a certified report. Research, testing, validation and certification, in one place.
+              Order accredited tests or book lab machines &mdash; matched to India&rsquo;s research
+              facilities, managed end-to-end. Research, testing, validation and equipment access, in one place.
             </p>
             <p className="mt-3 text-sm font-medium text-ink-soft sm:pl-6">
               For teams in Aerospace, Automotive, Electronics, Medical, Energy, Materials and more.
@@ -93,6 +93,37 @@ export default function Landing() {
                 <span className="inline-flex items-center gap-1.5"><ShieldCheck className="h-3.5 w-3.5 text-brand-600" /> ISO 17025 &amp; NABL accredited</span>
                 <span className="inline-flex items-center gap-1.5"><CheckCircle2 className="h-3.5 w-3.5 text-brand-600" /> Verified facilities</span>
                 <span className="inline-flex items-center gap-1.5"><Lock className="h-3.5 w-3.5 text-brand-600" /> NDA-protected</span>
+              </div>
+
+              {/* Two clear lanes — pick your path: managed testing vs self-serve machine booking */}
+              <div className="mt-7">
+                <p className="mb-3 font-mono text-[11px] uppercase tracking-[0.18em] text-ink-faint">Or pick your path</p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Link to="/exchange"
+                    className="group flex items-start gap-3 rounded-xl border border-surface-border bg-white p-4 shadow-card transition hover:border-brand-300 hover:shadow-lg">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600">
+                      <FlaskConical className="h-5 w-5" strokeWidth={1.75} />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="flex items-center gap-1 font-semibold text-ink group-hover:text-brand-700">
+                        Get a test done <ArrowRight className="h-3.5 w-3.5 opacity-0 transition group-hover:translate-x-0.5 group-hover:opacity-100" />
+                      </span>
+                      <span className="mt-0.5 block text-xs text-ink-muted">Order accredited testing &amp; analysis &mdash; matched to a lab, managed end-to-end.</span>
+                    </span>
+                  </Link>
+                  <Link to="/equipment"
+                    className="group flex items-start gap-3 rounded-xl border border-surface-border bg-white p-4 shadow-card transition hover:border-brand-300 hover:shadow-lg">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent-orange/10 text-accent-orange">
+                      <CalendarCheck className="h-5 w-5" strokeWidth={1.75} />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="flex items-center gap-1 font-semibold text-ink group-hover:text-brand-700">
+                        Book a machine <ArrowRight className="h-3.5 w-3.5 opacity-0 transition group-hover:translate-x-0.5 group-hover:opacity-100" />
+                      </span>
+                      <span className="mt-0.5 block text-xs text-ink-muted">Rent instruments &amp; equipment with live availability and schedules.</span>
+                    </span>
+                  </Link>
+                </div>
               </div>
             </div>
 

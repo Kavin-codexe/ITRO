@@ -139,6 +139,7 @@ model Institution {
   coupons       Coupon[]
   creditEntries CreditEntry[]
   serviceBundles ServiceBundle[]
+  events        Event[]
 }
 
 // A lab's accreditation as first-class, scope-verified data (not just a badge string).
@@ -181,6 +182,7 @@ model User {
   orderMessages   OrderMessage[]
   couponRedemptions CouponRedemption[]
   creditEntries   CreditEntry[]
+  eventRegistrations EventRegistration[]
 }
 
 // ------------------------------------------------------------------
@@ -194,13 +196,21 @@ model Facility {
   department    String?
   description   String?
   location      String?
+  // A facility is an independently-run lab: its own in-charge/team, contact and accreditations.
+  inchargeName  String?
+  contactEmail  String?
+  contactPhone  String?
+  accreditations String[] @default([])
+  imageUrl      String?
   openingHours  Json?    // weekly hours: { "mon": {"open":"09:00","close":"18:00"}, ..., "sun": null }
   timezone      String?  @default("Asia/Kolkata")
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
   instruments Instrument[]
+  services    Service[]
   holidays    Holiday[]
+  events      Event[]
 }
 
 model Holiday {
@@ -220,6 +230,51 @@ model MaintenanceWindow {
   endAt        DateTime
   reason       String?
   createdAt    DateTime   @default(now())
+}
+
+// ------------------------------------------------------------------
+// Events & workshops (community engagement — hosted by a lab/facility)
+// ------------------------------------------------------------------
+model Event {
+  id            String      @id @default(cuid())
+  institutionId String
+  institution   Institution @relation(fields: [institutionId], references: [id])
+  facilityId    String?
+  facility      Facility?   @relation(fields: [facilityId], references: [id])
+  title         String
+  slug          String      @unique
+  description   String?
+  type          String      @default("WORKSHOP") // WORKSHOP | WEBINAR | TRAINING | OPEN_DAY | CONFERENCE
+  mode          String      @default("IN_PERSON") // IN_PERSON | ONLINE | HYBRID
+  location      String?
+  onlineUrl     String?
+  imageUrl      String?
+  startAt       DateTime
+  endAt         DateTime?
+  capacity      Int?        // null = unlimited
+  price         Float       @default(0) // 0 = free
+  isPublished   Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  registrations EventRegistration[]
+
+  @@index([institutionId])
+  @@index([startAt])
+}
+
+model EventRegistration {
+  id        String   @id @default(cuid())
+  eventId   String
+  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  status    String   @default("REGISTERED") // REGISTERED | CANCELLED | WAITLIST
+  name      String?
+  email     String?
+  createdAt DateTime @default(now())
+
+  @@unique([eventId, userId])
 }
 
 model Instrument {
@@ -334,6 +389,16 @@ model Booking {
   endAt        DateTime
   purpose      String?
   status       BookingStatus @default(PENDING)
+  // Self-serve paid booking (industry buyers): price computed at booking time and
+  // settled online. Internal institutional bookings leave these null / NONE.
+  amount         Float?
+  currency       String        @default("INR")
+  paymentStatus  String        @default("NONE") // NONE | PENDING | PAID
+  paymentRef     String?       // gateway payment id
+  paymentOrderId String?       // gateway order id
+  contactName    String?
+  contactEmail   String?
+  contactPhone   String?
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
 
@@ -367,6 +432,8 @@ model Service {
   institution    Institution @relation(fields: [institutionId], references: [id])
   instrumentId   String?
   instrument     Instrument? @relation(fields: [instrumentId], references: [id])
+  facilityId     String?             // the facility/lab that runs this service (defaults to the instrument's facility)
+  facility       Facility?   @relation(fields: [facilityId], references: [id])
   name           String
   category       String
   description    String?

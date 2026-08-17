@@ -202,7 +202,7 @@ instrumentsRouter.get("/browse", async (req, res) => {
     where,
     orderBy: [{ name: "asc" }],
     take: 120,
-    include: { facility: { include: { institution: { select: { name: true, slug: true, city: true, state: true, currency: true } } } } },
+    include: { facility: { include: { institution: { select: { name: true, slug: true, city: true, state: true, currency: true, latitude: true, longitude: true } } } } },
   });
 
   // Distinct category facet across all browsable equipment (ignores current filters).
@@ -212,8 +212,16 @@ instrumentsRouter.get("/browse", async (req, res) => {
   });
   const categories = [...new Set(all.map((i) => i.category).filter(Boolean))].sort();
 
+  // Distinct city facet for the "near me" / city filter.
+  const cityRows = await prisma.institution.findMany({
+    where: { isPublished: true, onExchange: true, facilities: { some: { instruments: { some: { status: { not: "OFFLINE" } } } } } },
+    select: { city: true },
+  });
+  const cities = [...new Set(cityRows.map((i) => i.city).filter((c): c is string => !!c))].sort();
+
   res.json({
     categories,
+    cities,
     total: items.length,
     data: items.map((i) => ({
       id: i.id,
@@ -232,6 +240,8 @@ instrumentsRouter.get("/browse", async (req, res) => {
         city: i.facility.institution.city,
         state: i.facility.institution.state,
         currency: i.facility.institution.currency,
+        latitude: i.facility.institution.latitude,
+        longitude: i.facility.institution.longitude,
       },
       facility: { name: i.facility.name, location: i.facility.location },
     })),

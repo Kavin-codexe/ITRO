@@ -23,6 +23,7 @@ import { searchRouter } from "./search";
 import { paymentsRouter } from "./payments";
 import { discountsRouter } from "./discounts";
 import { bundlesRouter } from "./bundles";
+import { eventsRouter } from "./events";
 
 export const apiRouter = Router();
 
@@ -48,6 +49,7 @@ apiRouter.use("/exchange", exchangeRouter);
 apiRouter.use("/orders", ordersRouter);
 apiRouter.use("/invoices", invoicesRouter);
 apiRouter.use("/bookings", bookingsRouter);
+apiRouter.use("/events", eventsRouter);
 apiRouter.use("/users", usersRouter);
 apiRouter.use("/analytics", analyticsRouter);
 apiRouter.use("/operator", operatorRouter);

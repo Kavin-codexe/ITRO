@@ -69,6 +69,22 @@ export const fetchPaymentStatus = () => get<{ razorpay: boolean }>("/payments/st
 export const createRazorpayOrder = (orderId: string) => post<{ orderId: string; keyId: string; amount: number; currency: string }>("/payments/razorpay/order", { orderId });
 export const verifyRazorpayPayment = (body: { orderId: string; razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => post<{ ok: boolean }>("/payments/razorpay/verify", body);
 
+// Self-serve machine booking (industry buyers) — instant, paid.
+export interface BookingCheckoutBody {
+  instrumentId: string; startAt: string; endAt: string; purpose?: string;
+  contactName?: string; contactEmail?: string; contactPhone?: string;
+}
+export interface BookingCheckoutResult {
+  bookingId: string; needsPayment: boolean; amount: number; currency: string;
+  razorpay?: { orderId: string; keyId: string; amount: number; currency: string };
+}
+export const checkoutBooking = (body: BookingCheckoutBody) =>
+  post<BookingCheckoutResult>("/bookings/checkout", clean(body));
+export const verifyBookingPayment = (
+  bookingId: string,
+  body: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }
+) => post<{ ok: boolean }>(`/bookings/${bookingId}/pay/verify`, body);
+
 // v2 - AI exchange search
 export interface AiSearchBody { requirement: string; lat?: number; lng?: number; maxPrice?: number; maxTurnaround?: number; }
 export const aiSearch = (body: AiSearchBody) =>
@@ -77,6 +93,22 @@ export const aiSearch = (body: AiSearchBody) =>
 // Facilities / Instruments - endpoints return a paginated envelope; normalise to arrays.
 export const fetchFacilities = async () =>
   asList(await get<Facility[] | Paginated<Facility>>("/facilities"));
+// Public facility profile — the team, its instruments and the services it offers.
+export const fetchPublicFacility = (id: string) =>
+  get<import("@/lib/types").PublicFacility>(`/facilities/public/${id}`);
+
+// Events & workshops
+import type { EventItem, EventRegistrationRow } from "@/lib/types";
+export const fetchEvents = async (params?: { q?: string; type?: string; institutionId?: string; scope?: string }) =>
+  asList(await get<EventItem[] | Paginated<EventItem>>("/events", params));
+export const fetchEvent = (slug: string) => get<EventItem>(`/events/${slug}`);
+export const registerEvent = (id: string) => post<{ ok: boolean }>(`/events/${id}/register`, {});
+export const cancelEventRegistration = (id: string) => post<{ ok: boolean }>(`/events/${id}/cancel`, {});
+export const fetchManagedEvents = () => get<EventItem[]>("/events/manage");
+export const createEvent = (body: Record<string, unknown>) => post<EventItem>("/events", clean(body));
+export const updateEvent = (id: string, body: Record<string, unknown>) => patch<EventItem>(`/events/${id}`, clean(body));
+export const deleteEvent = (id: string) => del(`/events/${id}`);
+export const fetchEventRegistrations = (id: string) => get<EventRegistrationRow[]>(`/events/${id}/registrations`);
 export const fetchInstruments = async (params?: object) =>
   asList(await get<Instrument[] | Paginated<Instrument>>("/instruments", params));
 export const fetchInstrument = (id: string) => get<Instrument>(`/instruments/${id}`);
@@ -103,10 +135,10 @@ export interface BrowseInstrument {
   id: string; name: string; category: string; make: string | null; model: string | null;
   status: string; hourlyRate: number; images: string[]; imageUrl: string | null;
   trainingRequired: boolean;
-  institution: { name: string; slug: string; city: string | null; state: string | null; currency: string };
+  institution: { name: string; slug: string; city: string | null; state: string | null; currency: string; latitude?: number | null; longitude?: number | null };
   facility: { name: string; location: string | null };
 }
-export interface BrowseInstrumentsResult { categories: string[]; total: number; data: BrowseInstrument[]; }
+export interface BrowseInstrumentsResult { categories: string[]; cities?: string[]; total: number; data: BrowseInstrument[]; }
 export const fetchBrowseInstruments = (params?: { q?: string; category?: string; industry?: string }) =>
   get<BrowseInstrumentsResult>("/instruments/browse", params);
 

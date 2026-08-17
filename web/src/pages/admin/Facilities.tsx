@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, Pencil, Trash2, Building2, CalendarOff } from "lucide-react";
 import { fetchFacilities, addHoliday, removeHoliday } from "@/lib/queries";
-import { post, patch, del } from "@/lib/api";
+import { post, patch, del, uploadFile } from "@/lib/api";
 import type { Facility, OpeningHours, WeekdayKey, DayHours } from "@/lib/types";
 import { dateShort } from "@/lib/format";
 import {
@@ -24,10 +24,14 @@ const DEFAULT_HOURS: OpeningHours = {
 
 interface FormState {
   name: string; department: string; description: string; location: string;
+  inchargeName: string; contactEmail: string; contactPhone: string;
+  accreditations: string; imageUrl: string;
   timezone: string; hours: OpeningHours;
 }
 const EMPTY: FormState = {
   name: "", department: "", description: "", location: "",
+  inchargeName: "", contactEmail: "", contactPhone: "",
+  accreditations: "", imageUrl: "",
   timezone: "Asia/Kolkata", hours: DEFAULT_HOURS,
 };
 
@@ -64,6 +68,11 @@ export default function AdminFacilities() {
         department: form.department || undefined,
         description: form.description || undefined,
         location: form.location || undefined,
+        inchargeName: form.inchargeName || undefined,
+        contactEmail: form.contactEmail || undefined,
+        contactPhone: form.contactPhone || undefined,
+        accreditations: form.accreditations.split(",").map((s) => s.trim()).filter(Boolean),
+        imageUrl: form.imageUrl || undefined,
         timezone: form.timezone || undefined,
         openingHours: form.hours,
       };
@@ -112,6 +121,8 @@ export default function AdminFacilities() {
     setEditing(f);
     setForm({
       name: f.name, department: f.department || "", description: f.description || "", location: f.location || "",
+      inchargeName: f.inchargeName || "", contactEmail: f.contactEmail || "", contactPhone: f.contactPhone || "",
+      accreditations: (f.accreditations ?? []).join(", "), imageUrl: f.imageUrl || "",
       timezone: f.timezone || "Asia/Kolkata", hours: normalizeHours(f.openingHours),
     });
     setHolidayDate(""); setHolidayName("");
@@ -216,6 +227,43 @@ export default function AdminFacilities() {
           <Field label="Description" hint="Optional">
             <Textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
           </Field>
+
+          {/* Team & contact — a facility is an independently-run lab */}
+          <div className="rounded-lg border border-surface-border p-3">
+            <p className="mb-2 text-sm font-medium text-ink">Lab team &amp; contact</p>
+            <div className="space-y-3">
+              <Field label="In-charge" hint="Person / team running this lab">
+                <Input value={form.inchargeName} onChange={(e) => setForm({ ...form, inchargeName: e.target.value })} placeholder="Dr. A. Sharma" />
+              </Field>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Contact email" hint="Optional">
+                  <Input value={form.contactEmail} onChange={(e) => setForm({ ...form, contactEmail: e.target.value })} placeholder="lab@institute.edu" />
+                </Field>
+                <Field label="Contact phone" hint="Optional">
+                  <Input value={form.contactPhone} onChange={(e) => setForm({ ...form, contactPhone: e.target.value })} placeholder="+91 …" />
+                </Field>
+              </div>
+              <Field label="Accreditations" hint="Comma-separated, e.g. NABL, ISO 17025">
+                <Input value={form.accreditations} onChange={(e) => setForm({ ...form, accreditations: e.target.value })} placeholder="NABL, ISO 17025" />
+              </Field>
+              <Field label="Lab photo" hint="Shown on the facility page">
+                <div className="flex items-center gap-3">
+                  {form.imageUrl && <img src={form.imageUrl} alt="" className="h-12 w-16 rounded object-cover" />}
+                  <label className="btn-secondary btn-sm cursor-pointer">
+                    {form.imageUrl ? "Replace" : "Upload"}
+                    <input type="file" accept="image/*" className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        try { const { url } = await uploadFile(file); setForm((s) => ({ ...s, imageUrl: url })); toast.push("success", "Image uploaded."); }
+                        catch { toast.push("error", "Upload failed."); }
+                      }} />
+                  </label>
+                  {form.imageUrl && <button type="button" className="text-xs text-ink-faint hover:text-danger" onClick={() => setForm({ ...form, imageUrl: "" })}>Remove</button>}
+                </div>
+              </Field>
+            </div>
+          </div>
 
           {/* Operating hours */}
           <div>

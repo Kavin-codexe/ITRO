@@ -35,7 +35,7 @@ export default function BuyerDashboard() {
       <PageHeader
         title={`Welcome${user?.name ? `, ${user.name.split(" ")[0]}` : ""}`}
         subtitle="Track your requests and discover new capabilities."
-        actions={<Link to="/app/exchange" className="btn-primary"><Store className="h-4 w-4" /> Browse catalog</Link>}
+        actions={<Link to="/exchange" className="btn-primary"><Store className="h-4 w-4" /> Browse catalog</Link>}
       />
 
       {isLoading ? (
@@ -61,7 +61,7 @@ export default function BuyerDashboard() {
                 <EmptyState
                   title="No orders yet"
                   description="Browse the catalog and request a quote to get started."
-                  action={<Link to="/app/exchange" className="btn-primary btn-sm">Browse catalog</Link>}
+                  action={<Link to="/exchange" className="btn-primary btn-sm">Browse catalog</Link>}
                 />
               </CardBody>
             ) : (

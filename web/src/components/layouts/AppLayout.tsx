@@ -10,7 +10,7 @@ const groups: NavGroup[] = [
   {
     title: "Browse & buy",
     items: [
-      { to: "/app/exchange", label: "Exchange (services)", icon: Store },
+      { to: "/exchange", label: "Browse catalog", icon: Store },
       { to: "/packages", label: "Certification packages", icon: Package },
     ],
   },
@@ -18,7 +18,7 @@ const groups: NavGroup[] = [
     title: "My account",
     items: [
       { to: "/app", label: "Dashboard", icon: LayoutDashboard, end: true },
-      { to: "/app/cart", label: "Cart", icon: ShoppingCart },
+      { to: "/cart", label: "Cart", icon: ShoppingCart },
       { to: "/app/orders", label: "My Orders", icon: ClipboardList },
       { to: "/app/invoices", label: "Invoices", icon: Receipt },
     ],
@@ -30,7 +30,7 @@ function CartIndicator() {
   const count = cart?.lines?.length ?? 0;
   return (
     <Link
-      to="/app/cart"
+      to="/cart"
       className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg text-ink-soft hover:bg-surface-subtle hover:text-ink"
       aria-label="Cart"
     >

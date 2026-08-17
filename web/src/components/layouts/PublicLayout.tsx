@@ -133,11 +133,16 @@ export default function PublicLayout() {
               Labs
             </NavLink>
 
+            <NavLink to="/events" onMouseEnter={() => setMenu(null)} className={({ isActive }) =>
+              clsx("rounded-lg px-3 py-2 text-[15px] font-semibold transition", isActive ? "text-brand-600" : "text-ink hover:text-brand-600")}>
+              Events
+            </NavLink>
+
             <div className="mx-2 h-5 w-px bg-surface-border" />
             {user ? (
               <div className="flex items-center gap-2">
                 {isBuyerUser && (
-                  <Link to="/app/cart" onMouseEnter={() => setMenu(null)} aria-label="Cart"
+                  <Link to="/cart" onMouseEnter={() => setMenu(null)} aria-label="Cart"
                     className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg text-ink-soft transition hover:bg-surface-muted hover:text-brand-600">
                     <ShoppingCart className="h-5 w-5" />
                     {cartCount > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-600 px-1 text-[10px] font-semibold text-white">{cartCount}</span>}
@@ -197,10 +202,11 @@ export default function PublicLayout() {
             <Link to="/packages" onClick={() => setMobileOpen(false)} className="block rounded-lg px-3 py-2 text-sm text-ink-soft hover:bg-surface-muted">Certification Packages</Link>
             <Link to="/experts" onClick={() => setMobileOpen(false)} className="block rounded-lg px-3 py-2 text-sm text-ink-soft hover:bg-surface-muted">Skilled Resources</Link>
             <Link to="/providers" onClick={() => setMobileOpen(false)} className="mt-1 block px-3 py-2.5 text-sm font-medium text-ink">Labs</Link>
+            <Link to="/events" onClick={() => setMobileOpen(false)} className="block px-3 py-2.5 text-sm font-medium text-ink">Events</Link>
             <div className="mt-2 flex flex-col gap-2 border-t border-surface-border pt-3">
               {user ? (
                 <>
-                  {isBuyerUser && <Link to="/app/cart" onClick={() => setMobileOpen(false)} className="btn-secondary btn-sm inline-flex items-center justify-center gap-2"><ShoppingCart className="h-4 w-4" /> Cart{cartCount > 0 ? ` (${cartCount})` : ""}</Link>}
+                  {isBuyerUser && <Link to="/cart" onClick={() => setMobileOpen(false)} className="btn-secondary btn-sm inline-flex items-center justify-center gap-2"><ShoppingCart className="h-4 w-4" /> Cart{cartCount > 0 ? ` (${cartCount})` : ""}</Link>}
                   <Link to={dashHome!} className="btn-primary btn-sm" onClick={() => setMobileOpen(false)}>Dashboard</Link>
                 </>
               ) : (

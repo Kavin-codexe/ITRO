@@ -22,7 +22,7 @@ export default function BuyerOrders() {
       <PageHeader
         title="My Orders"
         subtitle="Every order you've placed across providers."
-        actions={<Link to="/app/exchange" className="btn-secondary"><Store className="h-4 w-4" /> New request</Link>}
+        actions={<Link to="/exchange" className="btn-secondary"><Store className="h-4 w-4" /> New request</Link>}
       />
 
       <Card>
@@ -39,7 +39,7 @@ export default function BuyerOrders() {
             <EmptyState
               title="No orders yet"
               description="Browse the catalog, add services to your cart, and check out."
-              action={<Link to="/app/exchange" className="btn-primary btn-sm">Browse catalog</Link>}
+              action={<Link to="/exchange" className="btn-primary btn-sm">Browse catalog</Link>}
             />
           </CardBody>
         ) : (

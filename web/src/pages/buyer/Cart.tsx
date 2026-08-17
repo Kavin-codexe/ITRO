@@ -7,6 +7,7 @@ import { previewCartDiscount, fetchMyWallet } from "@/lib/discounts";
 import { uploadFile } from "@/lib/api";
 import type { Order, ServiceOrder } from "@/lib/types";
 import { money } from "@/lib/format";
+import { useAuth } from "@/lib/auth";
 import {
   PageHeader, Card, CardBody, Button, Input, Textarea, Select, LoadingBlock, ErrorState, EmptyState, useToast,
 } from "@/components/ui";
@@ -15,10 +16,12 @@ export default function BuyerCart() {
   const qc = useQueryClient();
   const toast = useToast();
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   const { data: cart, isLoading, isError, error } = useQuery({
     queryKey: ["cart"],
     queryFn: fetchCart,
+    enabled: !!user,
   });
 
   const { data: reqs } = useQuery({ queryKey: ["cart-requirements"], queryFn: fetchCartRequirements });
@@ -99,6 +102,23 @@ export default function BuyerCart() {
     checkout.mutate();
   }
 
+  // Cart lives in the public shell — prompt sign-in for anonymous visitors.
+  if (!user) {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-16">
+        <Card>
+          <CardBody>
+            <EmptyState
+              icon={<ShoppingCart className="h-6 w-6" />}
+              title="Your cart"
+              description="Sign in to view your cart and check out."
+              action={<Link to="/login" state={{ from: "/cart" }} className="btn-primary btn-sm">Sign in</Link>}
+            />
+          </CardBody>
+        </Card>
+      </div>
+    );
+  }
   if (isLoading) return <LoadingBlock />;
   if (isError) return <ErrorState error={error} />;
 
@@ -115,7 +135,7 @@ export default function BuyerCart() {
               icon={<ShoppingCart className="h-6 w-6" />}
               title="Your cart is empty"
               description="Browse the catalog and add services to your order."
-              action={<Link to="/app/exchange" className="btn-primary btn-sm"><Store className="h-4 w-4" /> Browse catalog</Link>}
+              action={<Link to="/exchange" className="btn-primary btn-sm"><Store className="h-4 w-4" /> Browse catalog</Link>}
             />
           </CardBody>
         </Card>
@@ -142,7 +162,7 @@ export default function BuyerCart() {
       <PageHeader
         title="Cart"
         subtitle="Build one order across multiple providers."
-        actions={<Link to="/app/exchange" className="btn-secondary"><Store className="h-4 w-4" /> Add more</Link>}
+        actions={<Link to="/exchange" className="btn-secondary"><Store className="h-4 w-4" /> Add more</Link>}
       />
 
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">

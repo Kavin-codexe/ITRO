@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
-import { Cpu, Search, MapPin, Building2, ArrowRight, GraduationCap, SlidersHorizontal, Zap } from "lucide-react";
+import { Cpu, Search, MapPin, Building2, ArrowRight, GraduationCap, SlidersHorizontal, Zap, Navigation } from "lucide-react";
 import clsx from "clsx";
 import { fetchBrowseInstruments, type BrowseInstrument } from "@/lib/queries";
 import { money } from "@/lib/format";
-import { Input, Select, Button, LoadingBlock, StatusBadge } from "@/components/ui";
+import { haversineKm, formatDistance } from "@/lib/locations";
+import { Input, Select, Button, LoadingBlock, StatusBadge, useToast } from "@/components/ui";
 
 const STATUSES = [
   { label: "Any status", value: "" },
@@ -14,7 +15,7 @@ const STATUSES = [
   { label: "Under maintenance", value: "MAINTENANCE" },
 ];
 
-function EquipmentCard({ m }: { m: BrowseInstrument }) {
+function EquipmentCard({ m, distanceKm }: { m: BrowseInstrument; distanceKm?: number | null }) {
   const img = m.images?.[0] ?? m.imageUrl;
   return (
     <Link to={`/instruments/${m.id}`}
@@ -36,7 +37,10 @@ function EquipmentCard({ m }: { m: BrowseInstrument }) {
         <div className="mt-1.5 space-y-0.5 text-xs text-ink-muted">
           <span className="flex items-center gap-1.5"><Building2 className="h-3 w-3" /> {m.institution.name}</span>
           {(m.institution.city || m.institution.state) && (
-            <span className="flex items-center gap-1.5"><MapPin className="h-3 w-3" /> {[m.institution.city, m.institution.state].filter(Boolean).join(", ")}</span>
+            <span className="flex items-center gap-1.5">
+              <MapPin className="h-3 w-3" /> {[m.institution.city, m.institution.state].filter(Boolean).join(", ")}
+              {distanceKm != null && <span className="font-medium text-brand-700">· {formatDistance(distanceKm)} away</span>}
+            </span>
           )}
           {m.trainingRequired && <span className="flex items-center gap-1.5"><GraduationCap className="h-3 w-3" /> Training required</span>}
         </div>
@@ -58,6 +62,10 @@ export default function EquipmentBrowser() {
   const [status, setStatus] = useState("");
   const [maxRate, setMaxRate] = useState("");
   const [noTraining, setNoTraining] = useState(false);
+  const [city, setCity] = useState("");
+  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [locating, setLocating] = useState(false);
+  const toast = useToast();
 
   const { data, isLoading, isFetching } = useQuery({
     queryKey: ["browse-instruments", q, category],
@@ -70,17 +78,39 @@ export default function EquipmentBrowser() {
     if (c) next.set("category", c); else next.delete("category");
     setParams(next, { replace: true });
   }
-  function reset() { setQ(""); setCategory(""); setStatus(""); setMaxRate(""); setNoTraining(false); }
-  const activeCount = [category, status, maxRate, noTraining ? "1" : ""].filter(Boolean).length;
+  function reset() { setQ(""); setCategory(""); setStatus(""); setMaxRate(""); setNoTraining(false); setCity(""); setCoords(null); }
+  const activeCount = [category, status, maxRate, noTraining ? "1" : "", city, coords ? "1" : ""].filter(Boolean).length;
+
+  function useMyLocation() {
+    if (!navigator.geolocation) { toast.push("error", "Location isn't available in this browser."); return; }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => { setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude }); setLocating(false); },
+      () => { toast.push("error", "Could not get your location. Allow location access and try again."); setLocating(false); },
+      { enableHighAccuracy: false, timeout: 8000 },
+    );
+  }
 
   const items = useMemo(() => {
-    return (data?.data ?? []).filter((m) => {
-      if (status && m.status !== status) return false;
-      if (maxRate && !(m.hourlyRate > 0 && m.hourlyRate <= Number(maxRate))) return false;
-      if (noTraining && m.trainingRequired) return false;
-      return true;
-    });
-  }, [data, status, maxRate, noTraining]);
+    const rows = (data?.data ?? [])
+      .filter((m) => {
+        if (status && m.status !== status) return false;
+        if (maxRate && !(m.hourlyRate > 0 && m.hourlyRate <= Number(maxRate))) return false;
+        if (noTraining && m.trainingRequired) return false;
+        if (city && m.institution.city !== city) return false;
+        return true;
+      })
+      .map((m) => ({ m, distanceKm: coords ? haversineKm(coords.lat, coords.lng, m.institution.latitude, m.institution.longitude) : null }));
+    if (coords) {
+      rows.sort((a, b) => {
+        if (a.distanceKm == null && b.distanceKm == null) return 0;
+        if (a.distanceKm == null) return 1;
+        if (b.distanceKm == null) return -1;
+        return a.distanceKm - b.distanceKm;
+      });
+    }
+    return rows;
+  }, [data, status, maxRate, noTraining, city, coords]);
 
   return (
     <div className="space-y-5">
@@ -113,6 +143,20 @@ export default function EquipmentBrowser() {
               {activeCount > 0 && <span className="badge-brand">{activeCount}</span>}
             </div>
             <div className="space-y-4">
+              <div>
+                <label className="label">Location</label>
+                <Select value={city} onChange={(e) => setCity(e.target.value)}>
+                  <option value="">All cities</option>
+                  {(data?.cities ?? []).map((c) => <option key={c} value={c}>{c}</option>)}
+                </Select>
+                <button onClick={useMyLocation} disabled={locating}
+                  className={clsx("mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium transition",
+                    coords ? "border-brand-300 bg-brand-50 text-brand-700" : "border-surface-border text-ink-soft hover:border-brand-300 hover:text-brand-700")}>
+                  <Navigation className={clsx("h-4 w-4", locating && "animate-pulse")} />
+                  {locating ? "Locating…" : coords ? "Sorted by distance" : "Near me"}
+                </button>
+                {coords && <button onClick={() => setCoords(null)} className="mt-1 block w-full text-center text-xs text-ink-faint hover:text-ink">Clear location sort</button>}
+              </div>
               <div>
                 <label className="label">Equipment type</label>
                 <Select value={category} onChange={(e) => setCategory(e.target.value)}>
@@ -150,7 +194,7 @@ export default function EquipmentBrowser() {
             <p className="rounded-xl border border-dashed border-surface-border px-4 py-16 text-center text-sm text-ink-muted">No equipment matches your filters. Try clearing them.</p>
           ) : (
             <div className={clsx("grid gap-5 sm:grid-cols-2 xl:grid-cols-3", isFetching && "opacity-60")}>
-              {items.map((m) => <EquipmentCard key={m.id} m={m} />)}
+              {items.map(({ m, distanceKm }) => <EquipmentCard key={m.id} m={m} distanceKm={distanceKm} />)}
             </div>
           )}
         </div>

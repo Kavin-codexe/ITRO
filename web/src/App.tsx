@@ -21,6 +21,9 @@ import ServiceDetail from "@/pages/public/ServiceDetail";
 import Equipment from "@/pages/public/Equipment";
 import InstrumentProfile from "@/pages/public/InstrumentProfile";
 import InstitutionProfile from "@/pages/public/InstitutionProfile";
+import FacilityDetail from "@/pages/public/FacilityDetail";
+import Events from "@/pages/public/Events";
+import EventDetail from "@/pages/public/EventDetail";
 import Providers from "@/pages/public/Providers";
 import Experts from "@/pages/public/Experts";
 import ExpertProfile from "@/pages/public/ExpertProfile";
@@ -76,6 +79,7 @@ import PlatformPackageDetail from "@/pages/platform/PackageDetail";
 import PlatformIntegrations from "@/pages/platform/Integrations";
 import Discounts from "@/pages/Discounts";
 import AdminBundles from "@/pages/admin/Bundles";
+import AdminEvents from "@/pages/admin/Events";
 
 export default function App() {
   return (
@@ -98,6 +102,12 @@ export default function App() {
         <Route path="/equipment" element={<Equipment />} />
         <Route path="/instruments/:id" element={<InstrumentProfile />} />
         <Route path="/institutions/:slug" element={<InstitutionProfile />} />
+        <Route path="/facilities/:id" element={<FacilityDetail />} />
+        <Route path="/events" element={<Events />} />
+        <Route path="/events/:slug" element={<EventDetail />} />
+        {/* Cart lives in the public shell — one continuous shopping flow. Requires
+            login to hold items (the page prompts sign-in); checkout stays protected. */}
+        <Route path="/cart" element={<BuyerCart />} />
       </Route>
 
       {/* ---------- Auth ---------- */}
@@ -115,8 +125,9 @@ export default function App() {
         }
       >
         <Route index element={<BuyerDashboard />} />
-        <Route path="exchange" element={<BuyerExchange />} />
-        <Route path="cart" element={<BuyerCart />} />
+        {/* Catalog + cart are unified into the public shell. Keep redirects so old links work. */}
+        <Route path="exchange" element={<Navigate to="/exchange" replace />} />
+        <Route path="cart" element={<Navigate to="/cart" replace />} />
         <Route path="orders" element={<BuyerOrders />} />
         <Route path="orders/:id" element={<BuyerOrderDetail />} />
         <Route path="request/:serviceId" element={<RequestQuote />} />
@@ -146,6 +157,7 @@ export default function App() {
         <Route path="experts" element={<AdminExperts />} />
         <Route path="catalog" element={<AdminCatalog />} />
         <Route path="bundles" element={<AdminBundles />} />
+        <Route path="events" element={<AdminEvents />} />
         <Route path="discounts" element={<Discounts />} />
         <Route path="invoices" element={<AdminInvoices />} />
         <Route path="users" element={<AdminUsers />} />

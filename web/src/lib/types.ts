@@ -39,6 +39,7 @@ export interface Institution {
   feeMode?: FeeMode | null; feeValue?: number | null;
   rating?: { avg: number; count: number };
   accreditationRecords?: AccreditationRecord[];
+  facilities?: { id: string; name: string; department?: string | null }[];
   _count?: { services?: number; facilities?: number };
 }
 
@@ -53,8 +54,22 @@ export interface Holiday {
 export interface Facility {
   id: string; institutionId: string; name: string; department?: string;
   description?: string; location?: string; instruments?: Instrument[];
+  // Facility-as-first-class-lab: its own team, contact and accreditations.
+  inchargeName?: string | null; contactEmail?: string | null; contactPhone?: string | null;
+  accreditations?: string[]; imageUrl?: string | null;
   openingHours?: OpeningHours | null; timezone?: string | null;
   holidays?: Holiday[];
+}
+
+/* Public facility profile (GET /facilities/public/:id) — team + instruments + services. */
+export interface PublicFacility {
+  id: string; name: string; department?: string | null; description?: string | null;
+  location?: string | null; inchargeName?: string | null; contactEmail?: string | null;
+  contactPhone?: string | null; accreditations?: string[]; imageUrl?: string | null;
+  institution: { id: string; name: string; slug: string; city?: string | null; state?: string | null; country?: string | null; currency?: string | null; logoUrl?: string | null };
+  instruments: Instrument[];
+  services: Service[];
+  events?: EventItem[];
 }
 
 export type DocumentType =
@@ -131,7 +146,7 @@ export interface PlatformFeeConfig {
 }
 
 export interface Service {
-  id: string; institutionId: string; instrumentId?: string;
+  id: string; institutionId: string; instrumentId?: string; facilityId?: string | null;
   name: string; category: string; description?: string; images?: string[]; deliverable?: string;
   turnaroundDays: number; priceInternal: number; priceAcademic: number; priceIndustry: number;
   rushDays?: number | null; rushSurchargePct?: number | null; expeditedPrice?: number | null;
@@ -141,6 +156,24 @@ export interface Service {
   institution?: Institution; instrument?: Instrument;
   rating?: ServiceRating;
   schedule?: ServiceSchedule;
+}
+
+/* Events & workshops hosted by a lab / facility. */
+export type EventType = "WORKSHOP" | "WEBINAR" | "TRAINING" | "OPEN_DAY" | "CONFERENCE";
+export type EventMode = "IN_PERSON" | "ONLINE" | "HYBRID";
+export interface EventItem {
+  id: string; slug: string; title: string; description?: string | null;
+  type: EventType; mode: EventMode; location?: string | null; onlineUrl?: string | null;
+  imageUrl?: string | null; startAt: string; endAt?: string | null;
+  capacity?: number | null; price: number; isPublished: boolean;
+  institutionId: string; facilityId?: string | null;
+  institution?: { id: string; name: string; slug: string; city?: string | null; state?: string | null; logoUrl?: string | null };
+  facility?: { id: string; name: string } | null;
+  registeredCount?: number; spotsLeft?: number | null; isFull?: boolean; registered?: boolean;
+}
+export interface EventRegistrationRow {
+  id: string; status: string; name?: string | null; email?: string | null; createdAt: string;
+  user?: { name?: string | null; email?: string | null; orgName?: string | null };
 }
 
 /* Public 360° instrument profile (GET /instruments/public/:id). */

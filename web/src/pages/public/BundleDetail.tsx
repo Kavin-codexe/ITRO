@@ -25,7 +25,7 @@ export default function BundleDetail() {
 
   const add = useMutation({
     mutationFn: () => addBundleToCart(slug),
-    onSuccess: () => { toast.push("success", "Bundle added to your cart."); qc.invalidateQueries({ queryKey: ["cart"] }); navigate("/app/cart"); },
+    onSuccess: () => { toast.push("success", "Bundle added to your cart."); qc.invalidateQueries({ queryKey: ["cart"] }); navigate("/cart"); },
     onError: (e: any) => toast.push("error", e?.response?.data?.message || "Could not add bundle."),
   });
 

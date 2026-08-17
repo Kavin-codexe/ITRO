@@ -402,6 +402,7 @@ const createSchema = z.object({
   accreditation: z.string().optional(),
   pricingMode: z.enum(["QUOTE", "FIXED"]).optional(),
   instrumentId: z.string().optional(),
+  facilityId: z.string().nullable().optional(),
   isActive: z.boolean().optional(),
   // Provider-editable buyer requirements (override the linked catalog test).
   samplesRequired: z.number().int().min(0).nullable().optional(),
@@ -418,6 +419,15 @@ const createSchema = z.object({
   })).optional(),
 });
 
+/** A service's facility must belong to the same institution. */
+async function assertFacilityInInstitution(facilityId: string, institutionId: string, role: string) {
+  const facility = await prisma.facility.findUnique({ where: { id: facilityId }, select: { institutionId: true } });
+  if (!facility) throw new AppError(404, "Facility not found");
+  if (role !== "SUPER_ADMIN" && facility.institutionId !== institutionId) {
+    throw new AppError(403, "Facility belongs to another institution");
+  }
+}
+
 // POST /services
 servicesRouter.post(
   "/",
@@ -428,6 +438,9 @@ servicesRouter.post(
     const body = createSchema.parse(req.body);
     const institutionId = requireInstitutionId(u);
 
+    // Resolve which facility runs this service: explicit facilityId, else inherit
+    // the linked instrument's facility. A facility is a first-class lab.
+    let facilityId: string | null = body.facilityId ?? null;
     if (body.instrumentId) {
       const inst = await prisma.instrument.findUnique({
         where: { id: body.instrumentId },
@@ -437,9 +450,11 @@ servicesRouter.post(
       if (u.role !== "SUPER_ADMIN" && inst.facility.institutionId !== institutionId) {
         throw new AppError(403, "Instrument belongs to another institution");
       }
+      if (!facilityId) facilityId = inst.facilityId;
     }
+    if (facilityId) await assertFacilityInInstitution(facilityId, institutionId, u.role);
 
-    const service = await prisma.service.create({ data: { ...body, intakeForms: (body.intakeForms ?? []) as any, institutionId } });
+    const service = await prisma.service.create({ data: { ...body, facilityId, intakeForms: (body.intakeForms ?? []) as any, institutionId } });
     await prisma.auditLog.create({
       data: { userId: u.id, action: "create", entity: "Service", entityId: service.id },
     });
@@ -462,10 +477,14 @@ servicesRouter.patch(
       throw new AppError(403, "Cannot modify another institution's service");
     }
     const body = updateSchema.parse(req.body);
-    const updated = await prisma.service.update({
-      where: { id: service.id },
-      data: { ...body, ...(body.intakeForms !== undefined ? { intakeForms: body.intakeForms as any } : {}) },
-    });
+    const data: Record<string, unknown> = { ...body, ...(body.intakeForms !== undefined ? { intakeForms: body.intakeForms as any } : {}) };
+    // Re-derive the facility when the instrument changes (unless explicitly set).
+    if (body.instrumentId && body.facilityId === undefined) {
+      const inst = await prisma.instrument.findUnique({ where: { id: body.instrumentId }, select: { facilityId: true } });
+      if (inst) data.facilityId = inst.facilityId;
+    }
+    if (body.facilityId) await assertFacilityInInstitution(body.facilityId, service.institutionId, u.role);
+    const updated = await prisma.service.update({ where: { id: service.id }, data });
     await prisma.auditLog.create({
       data: { userId: u.id, action: "update", entity: "Service", entityId: service.id, meta: body },
     });
