@@ -127,7 +127,7 @@ export default function BuyerCart() {
 
   if (lines.length === 0) {
     return (
-      <div>
+      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
         <PageHeader title="Cart" subtitle="Build one order across multiple providers." />
         <Card>
           <CardBody>
@@ -158,7 +158,7 @@ export default function BuyerCart() {
   const quoteCount = lines.filter((l) => (l.service?.pricingMode ?? "QUOTE") === "QUOTE" || l.buyerAmount == null).length;
 
   return (
-    <div>
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader
         title="Cart"
         subtitle="Build one order across multiple providers."
