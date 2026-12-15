@@ -282,6 +282,18 @@ before enabling the output.
 ### 6.2 Hosting options
 
 - **Netlify / Vercel / Cloudflare Pages:** root `rix-platform/web`, build `npm run build`, publish dir `dist`, set `VITE_API_URL` in the build env.
+- **Cloudflare Workers (static assets):** use the repository root as the build root,
+  run `npm run build:cf`, and deploy with `npx wrangler deploy`. `wrangler.jsonc`
+  publishes `web/dist` with SPA fallback; the existing Node/Express API remains a
+  separate service and is not built or deployed by this command. Set
+  `NODE_VERSION=24` and `VITE_API_URL=https://itro.co.in/api` in the build
+  environment. The frontend defaults to `/api` in local development, proxied to
+  the local API at `http://localhost:4000`.
+
+  On the backend service, set `CORS_ORIGIN` to a comma-separated list of exact
+  frontend origins, for example
+  `https://itro.co.in,https://itro.itroofficial.workers.dev`. The API checks
+  exact origins; do not use `*.workers.dev` or `*` in production.
 - **Nginx / S3+CloudFront:** upload `web/dist/`; for Nginx, include
   `deployment/nginx/itro-static-routes.conf` inside the site `server` block.
   Configure an SPA fallback only for declared app routes, and return 404 for

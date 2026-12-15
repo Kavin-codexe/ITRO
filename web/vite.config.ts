@@ -29,7 +29,10 @@ export default defineConfig(({ mode }) => {
       host: "localhost",
       port: 5000,
       strictPort: true,
-      proxy: { "/uploads": { target: apiOrigin, changeOrigin: true } },
+      proxy: {
+        "/api": { target: apiOrigin, changeOrigin: true },
+        "/uploads": { target: apiOrigin, changeOrigin: true },
+      },
     },
     build: {
       chunkSizeWarningLimit: 600,
