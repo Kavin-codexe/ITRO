@@ -16,3 +16,7 @@ server/public-uploads/*
 !server/public-uploads/.gitkeep
 
 .github/modernize/
+versity-data/
+vgw-data/
+vgw-meta/
+.neon

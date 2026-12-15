@@ -17,5 +17,24 @@ services:
       timeout: 5s
       retries: 10
 
+  versitygw:
+    image: versity/versitygw:latest
+    container_name: itro-versitygw
+    restart: unless-stopped
+    ports:
+      - "7070:7070"
+      - "8080:8080"
+    environment:
+      ROOT_ACCESS_KEY: "${VGW_ROOT_ACCESS_KEY:?Set VGW_ROOT_ACCESS_KEY in .env}"
+      ROOT_SECRET_KEY: "${VGW_ROOT_SECRET_KEY:?Set VGW_ROOT_SECRET_KEY in .env}"
+      VGW_BACKEND: "posix"
+      VGW_BACKEND_ARG: "/data/s3"
+      VGW_BACKEND_ARGS: "--versioning-dir /data/versioning"
+      VGW_ARGS: "--port :7070 --iam-dir /data/iam --webui :8080 --health /_/health"
+    volumes:
+      - ./vgw-data:/data/s3
+      - ./vgw-meta/versioning:/data/versioning
+      - ./vgw-meta/iam:/data/iam
+
 volumes:
   rix_pgdata:
