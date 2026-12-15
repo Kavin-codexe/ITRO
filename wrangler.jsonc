@@ -1,7 +1,7 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
+  "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "itro",
-  "compatibility_date": "2026-12-01",
+  "compatibility_date": "2026-12-15",
   "assets": {
     "directory": "./web/dist",
     "not_found_handling": "single-page-application"

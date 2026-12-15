@@ -283,12 +283,12 @@ before enabling the output.
 
 - **Netlify / Vercel / Cloudflare Pages:** root `rix-platform/web`, build `npm run build`, publish dir `dist`, set `VITE_API_URL` in the build env.
 - **Cloudflare Workers (static assets):** use the repository root as the build root,
-  run `npm run build:cf`, and deploy with `npx wrangler deploy`. `wrangler.jsonc`
+  run `npm --workspace web run build`, and deploy with `npx wrangler deploy`. `wrangler.jsonc`
   publishes `web/dist` with SPA fallback; the existing Node/Express API remains a
   separate service and is not built or deployed by this command. Set
-  `NODE_VERSION=24` and `VITE_API_URL=https://itro.co.in/api` in the build
-  environment. The frontend defaults to `/api` in local development, proxied to
-  the local API at `http://localhost:4000`.
+  `VITE_API_URL` to the public API origin plus `/api` in the build environment.
+  The frontend defaults to `/api` in local development, proxied to the local API
+  at `http://localhost:4000`.
 
   On the backend service, set `CORS_ORIGIN` to a comma-separated list of exact
   frontend origins, for example
