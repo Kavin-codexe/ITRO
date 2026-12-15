@@ -183,13 +183,11 @@ Vercel provides edge hosting with automatic global SSL and zero cold-start laten
 2. **Configure Project Settings:**
    - **Framework Preset:** `Vite`
    - **Root Directory:** Click Edit and select `web`
-   - **Build Command:** `npm run build:compile`  
-     *(Note: `build:compile` executes `tsc -b && vite build`. If you want full SEO pre-rendering of all 399 static routes, use `npm run build:release` after your backend API is online).*
+   - **Build Command:** `npm run build`
    - **Output Directory:** `dist`
 3. **Configure Environment Variables:**
    Add these in the Vercel project settings:
    - `VITE_API_URL`: `https://itro-api.onrender.com/api`
-   - `VITE_SITE_URL`: `https://your-itro-app.vercel.app`
 4. **Client Routing Configuration (`vercel.json`):**
    The repository includes [`web/vercel.json`](file:///D:/CODEXE%20Technologies/Projects/Proj_FlD_01_7-11-26_ITRO/ITRO/web/vercel.json):
    ```json
@@ -293,20 +291,8 @@ From the workspace root directory, run:
 ```bash
 npm test
 ```
-**Expected Result:**
-```
-✓ tests/env.spec.ts (3 tests)
-✓ tests/storage.spec.ts (4 tests)
-✓ tests/uploads.spec.ts (3 tests)
-✓ tests/health.spec.ts (4 tests)
-✓ tests/auth-middleware.spec.ts (4 tests)
-✓ tests/tokens.spec.ts (3 tests)
-✓ tests/seo-public-artifacts.spec.ts (2 tests)
-✓ tests/formatters.spec.ts (6 tests)
-
-Test Files  8 passed (8)
-     Tests  29 passed (29)
-```
+The current suite runs the server and web workspaces sequentially. Expected
+results are 7 server test files / 25 tests and 1 web test file / 6 tests.
 
 ### 2. Live Health & Database Connection Probe
 Verify the live API on Render:

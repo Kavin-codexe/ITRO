@@ -4,6 +4,11 @@
 **Scope:** Repository source, local configuration, production build, frontend tests, dependency audit, database schema/migrations, deployment configuration, and SEO/AIO/AEO/GEO implementation.  
 **Overall verdict:** **NO-GO for production release based on evidence available in this workspace.** The application compiles and the public SEO build pipeline is verified, but a production database-backed runtime, migration safety, deployment, and external service configuration were not verified. This is a source-and-local-build audit; it is not a live production penetration test or a claim that the hosted site is down.
 
+> Historical snapshot: the SEO-related implementation described in this audit was
+> subsequently removed. The related build scripts and crawler assets listed below
+> are not part of the current application; see [DEPLOYMENT.md](./DEPLOYMENT.md)
+> for current build and deployment instructions.
+
 ## Executive status
 
 | Area | Status | Evidence / limitation |
@@ -188,11 +193,7 @@ On 2026-11-06, the local development and configuration drift blockers were corre
 - [server/src/env.ts](./server/src/env.ts) — required database URL and production JWT-secret validation.
 - [server/prisma/schema.prisma](./server/prisma/schema.prisma) — PostgreSQL data model.
 - [server/prisma/migrations/](./server/prisma/migrations/) — committed database migrations.
-- [web/src/lib/useSeo.ts](./web/src/lib/useSeo.ts) — client-side metadata and structured-data manager.
-- [web/scripts/build.mjs](./web/scripts/build.mjs) and [web/scripts/build-env.mjs](./web/scripts/build-env.mjs) — release build sequencing and environment assertions.
-- [web/scripts/generate-sitemap.mjs](./web/scripts/generate-sitemap.mjs) — API-driven sitemap generation.
-- [web/scripts/prerender-public-routes.mjs](./web/scripts/prerender-public-routes.mjs) — browser-based public-route prerendering.
-- [web/tests/seo-public-artifacts.spec.ts](./web/tests/seo-public-artifacts.spec.ts) — the two passing public crawler-resource tests.
-- [web/public/robots.txt](./web/public/robots.txt), [web/public/sitemap.xml](./web/public/sitemap.xml), and [web/public/llms.txt](./web/public/llms.txt) — current crawler-facing resources.
+- [web/package.json](./web/package.json), [web/index.html](./web/index.html), and [web/vite.config.ts](./web/vite.config.ts) — current SPA build and development configuration.
+- [server/prisma/migrations/20261216000000_remove_industry_seo_fields/migration.sql](./server/prisma/migrations/20261216000000_remove_industry_seo_fields/migration.sql) — pending removal of the three Industry SEO columns; it has not been applied.
 - [Jenkinsfile](./Jenkinsfile) — staging-first deployment, required staging parameters, staging/production health gates, approval, and archived production build artifacts; live execution remains unverified.
 - [DEPLOYMENT.md](./DEPLOYMENT.md) — deployment and database operating guidance.

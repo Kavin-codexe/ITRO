@@ -1,14 +1,12 @@
-import { useMemo } from "react";
 import { useParams, Navigate, Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
-  ArrowRight, ShieldCheck, HelpCircle, Search, FlaskConical, Package, Clock, Layers, Boxes,
+  ArrowRight, ShieldCheck, HelpCircle, FlaskConical, Package, Clock, Layers, Boxes,
 } from "lucide-react";
 import { fetchIndustryDetail } from "@/lib/catalog";
 import { fetchBrowseBundles } from "@/lib/bundles";
 import { BundleCard } from "@/components/BundleCard";
 import { iconFor } from "@/lib/industryIcons";
-import { SEO_SITE_URL, useSeo } from "@/lib/useSeo";
 import { LoadingBlock, ErrorState } from "@/components/ui";
 import HeroArt from "@/components/HeroArt";
 
@@ -30,38 +28,6 @@ export default function Industry() {
   const { slug = "" } = useParams();
   const q = useQuery({ queryKey: ["industry", slug], queryFn: () => fetchIndustryDetail(slug), retry: false });
   const ind = q.data;
-
-  const jsonLd = useMemo(() => {
-    if (!ind) return [];
-    const blocks: object[] = [{
-      "@context": "https://schema.org",
-      "@type": "BreadcrumbList",
-      itemListElement: [
-        { "@type": "ListItem", position: 1, name: "Home", item: `${SEO_SITE_URL}/` },
-        { "@type": "ListItem", position: 2, name: "Industries", item: `${SEO_SITE_URL}/exchange` },
-        { "@type": "ListItem", position: 3, name: ind.title },
-      ],
-    }];
-    if (ind.faq?.length) {
-      blocks.push({
-        "@context": "https://schema.org",
-        "@type": "FAQPage",
-        mainEntity: (ind.faq ?? []).map((f) => ({
-          "@type": "Question",
-          name: f.q,
-          acceptedAnswer: { "@type": "Answer", text: f.a },
-        })),
-      });
-    }
-    return blocks;
-  }, [ind]);
-
-  useSeo({
-    title: ind ? `${ind.seoTitle ?? ind.title} | ITRO` : "Industry | ITRO",
-    description: ind?.seoDescription ?? undefined,
-    canonicalPath: `/industries/${slug}`,
-    jsonLd,
-  });
 
   if (q.isLoading) return <div className="mx-auto max-w-7xl px-4 py-16"><LoadingBlock /></div>;
   if (q.isError) {
@@ -191,26 +157,6 @@ export default function Industry() {
           ))}
         </div>
       </section>
-
-      {/* Popular requests */}
-      {ind.seoKeywords.length > 0 && (
-        <section className="border-t border-surface-border bg-surface-subtle">
-          <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-            <div className="flex items-center gap-2">
-              <Search className="h-4 w-4 text-ink-faint" />
-              <h2 className="text-sm font-semibold uppercase tracking-wider text-ink-faint">Popular {ind.title} requests</h2>
-            </div>
-            <div className="mt-4 flex flex-wrap gap-2">
-              {ind.seoKeywords.map((k) => (
-                <Link key={k} to={`/exchange?q=${encodeURIComponent(k)}`}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-surface-border bg-white px-3 py-1.5 text-sm text-ink-soft transition hover:border-brand-300 hover:text-brand-700">
-                  <FlaskConical className="h-3.5 w-3.5 text-ink-faint" /> {k}
-                </Link>
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
 
       {/* FAQ */}
       {ind.faq.length > 0 && (

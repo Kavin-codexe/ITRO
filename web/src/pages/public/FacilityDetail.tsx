@@ -10,7 +10,6 @@ import { imageForCategory } from "@/lib/imagery";
 import ServiceCard from "@/components/ServiceCard";
 import ShareButton from "@/components/ShareButton";
 import { Card, Badge, LoadingBlock, ErrorState, StatusBadge } from "@/components/ui";
-import { useSeo } from "@/lib/useSeo";
 
 export default function FacilityDetail() {
   const { id } = useParams<{ id: string }>();
@@ -21,12 +20,6 @@ export default function FacilityDetail() {
     queryKey: ["public-facility", id],
     queryFn: () => fetchPublicFacility(id!),
     enabled: !!id,
-  });
-
-  useSeo({
-    title: f ? `${f.name} | ${f.institution.name} | ITRO` : "Research Facility | ITRO",
-    description: f?.description ?? (f ? `${f.name} at ${f.institution.name}. View facility information, instruments and services.` : "Explore research and testing facilities on ITRO."),
-    canonicalPath: `/facilities/${id ?? ""}`,
   });
 
   const goBack = () =>

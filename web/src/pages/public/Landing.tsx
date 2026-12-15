@@ -11,7 +11,6 @@ import { imageForCategory } from "@/lib/imagery";
 import { money } from "@/lib/format";
 import HeroSlideshow, { type HeroSlide } from "@/components/HeroSlideshow";
 import GlobalSearch from "@/components/GlobalSearch";
-import { useSeo } from "@/lib/useSeo";
 
 // Industry-representative imagery of Indian advanced testing & research facilities.
 // Drop 4-5 photos into web/public with these names (or edit the paths) and the
@@ -41,12 +40,6 @@ const TRUST = [
 
 export default function Landing() {
   const { config } = useConfig();
-
-  useSeo({
-    title: "ITRO | Accredited Testing Labs & Research Services in India",
-    description: "Find accredited testing and research labs across India. Compare testing services, certification packages, lab equipment and expert support on ITRO.",
-    canonicalPath: "/",
-  });
 
   const { data: categories } = useQuery({ queryKey: ["ex-categories"], queryFn: fetchExchangeCategories });
   const { data: featured } = useQuery({ queryKey: ["ex-featured"], queryFn: () => fetchExchangeServices({ pageSize: 6 }) });

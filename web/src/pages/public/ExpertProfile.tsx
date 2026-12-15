@@ -8,7 +8,6 @@ import { useAuth, isBuyer } from "@/lib/auth";
 import { money } from "@/lib/format";
 import { Card, CardBody, Badge, LoadingBlock, ErrorState } from "@/components/ui";
 import type { RatePeriod } from "@/lib/types";
-import { useSeo } from "@/lib/useSeo";
 
 const RATE_LABEL: Record<RatePeriod, string> = { HOURLY: "per hour", DAILY: "per day", PROJECT: "per project" };
 
@@ -21,13 +20,6 @@ export default function ExpertProfile() {
     queryKey: ["public-expert", id],
     queryFn: () => fetchPublicExpert(id!),
     enabled: !!id,
-  });
-
-  useSeo({
-    title: data ? `${data.name} - Research Expert | ITRO` : "Research Expert | ITRO",
-    description: data?.bio || (data ? `${data.title} at ${data.institution?.name ?? "an ITRO network institution"}. View expertise and availability.` : "View researcher and technical expert profiles on ITRO."),
-    canonicalPath: `/experts/${id ?? ""}`,
-    robots: "noindex, nofollow",
   });
 
   if (isLoading) return <div className="mx-auto max-w-5xl px-4 py-10"><LoadingBlock /></div>;

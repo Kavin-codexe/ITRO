@@ -706,13 +706,10 @@ model Industry {
   slug           String   @unique
   title          String
   icon           String?           // lucide icon key rendered on the frontend
-  seoTitle       String?
-  seoDescription String?
   heroTagline    String?
   intro          String?
-  seoKeywords       String[] @default([])
   relatedCategories String[] @default([])
-  faq            Json?    @default("[]") // [{ q, a }] — also emitted as FAQPage JSON-LD
+  faq            Json?    @default("[]") // [{ q, a }]
   order          Int      @default(0)
   isActive       Boolean  @default(true)
   createdAt      DateTime @default(now())

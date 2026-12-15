@@ -10,16 +10,8 @@ import { useAuth } from "@/lib/auth";
 import {
   PageHeader, Card, CardBody, Button, Input, Textarea, Select, LoadingBlock, ErrorState, EmptyState, useToast,
 } from "@/components/ui";
-import { useSeo } from "@/lib/useSeo";
 
 export default function BuyerCart() {
-  useSeo({
-    title: "Cart & Checkout | ITRO",
-    description: "Review your selected testing services and prepare your order.",
-    canonicalPath: "/cart",
-    robots: "noindex, nofollow",
-  });
-
   const qc = useQueryClient();
   const toast = useToast();
   const navigate = useNavigate();

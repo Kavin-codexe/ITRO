@@ -5,7 +5,6 @@ import {
   ShieldCheck, Clock, FileText,
 } from "lucide-react";
 import { fetchPublicBundle, addBundleToCart } from "@/lib/bundles";
-import { useSeo } from "@/lib/useSeo";
 import { money } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import { RatingStars } from "@/components/RatingStars";
@@ -28,8 +27,6 @@ export default function BundleDetail() {
     onSuccess: () => { toast.push("success", "Bundle added to your cart."); qc.invalidateQueries({ queryKey: ["cart"] }); navigate("/cart"); },
     onError: (e: any) => toast.push("error", e?.response?.data?.message || "Could not add bundle."),
   });
-
-  useSeo({ title: b ? `${b.name} | ITRO` : "Bundle | ITRO", description: b?.description ?? undefined, canonicalPath: `/bundles/${slug}` });
 
   if (q.isLoading && !b) return <div className="mx-auto max-w-7xl px-4 py-16"><LoadingBlock /></div>;
   if (q.isError) {

@@ -4,6 +4,9 @@
 
 This report describes the active checkout at `E:\ITRO-main`, based on its application source, Prisma schema, deployment files, and checks performed for this report. The frontend workspace is `web/`; there is no `client/src` directory. Relevant evidence includes [App.tsx](../web/src/App.tsx), [schema.prisma](../server/prisma/schema.prisma), [server routes](../server/src/routes/index.ts), [docker-compose.yml](../docker-compose.yml), and [Jenkinsfile](../Jenkinsfile).
 
+> Historical snapshot: the SEO/prerendering feature described in the original
+> report was subsequently removed; it is not part of the current application.
+
 **Evidence snapshot:** the complete automated test command passed 25 backend and 8 frontend tests; Prisma schema validation passed; Prisma found 21 migrations and reported the live database up to date; a direct-database schema diff detected no differences. Local API health and the VersityGW health endpoint returned HTTP 200 on the final checks. An earlier API health probe returned HTTP 503 before subsequent successful checks; see the operational-health section. No secrets, passwords, API keys, connection strings, or stack traces are included.
 
 > **Executive caveat:** the platform has substantial working application and infrastructure code, but this report is not a blanket production sign-off. The current public institutions endpoint returned an empty list, Razorpay reported not configured, production messaging credentials and domain/TLS deployment were not verified, and several business capabilities named in the request are not represented in the current data model or UI.
@@ -22,7 +25,7 @@ ITRO is presented in the application as a multi-tenant Research Infrastructure E
 | Public/private file isolation | **Implemented; previously exercised in local setup** | Application keys are separated into `public/` and `private/`; order files require authorization and private S3 downloads use short-lived signed URLs. The external bucket policy must continue to grant anonymous reads only to the intended public prefix. |
 | Seven-role access model and sessions | **Implemented; source verified** | The schema defines seven roles. Auth uses bcrypt password hashes, JWT verification, and an `HttpOnly`, `Secure`, `SameSite=Strict` session cookie. Some roles have limited or no dedicated frontend workspace; see section 5. |
 | Automated tests | **Verified: 33 passing** | `npm test` passed 25 backend tests and 8 frontend tests. This is a focused suite, not evidence that every end-to-end business flow or external integration has been exercised. |
-| SEO, sitemap, and prerendering | **Implemented; test coverage passed** | Web build scripts generate a sitemap and prerender public routes; SEO helpers emit canonical, Open Graph, and JSON-LD metadata. |
+| SEO, sitemap, and prerendering | **Removed after this report** | The current SPA build does not generate crawler assets, structured data, or route-specific metadata. |
 | Public marketplace supply | **Needs operational content** | `GET /api/institutions` returned HTTP 200 with `total: 0`. The endpoint only exposes published institutions; provider approval and catalog population are required for a useful live exchange. |
 | Razorpay | **Ready for production key activation; currently not configured** | `GET /api/payments/status` returned `{"razorpay":false}`. Live merchant credentials, webhook configuration, and a production payment test remain go-live tasks. |
 | SMTP and Twilio WhatsApp | **Ready for production credential activation** | SMTP and Twilio integration paths and an admin configuration page exist. Production credentials, sender verification, delivery tests, and policy checks remain external activation tasks. |
@@ -45,7 +48,7 @@ ITRO is presented in the application as a multi-tenant Research Infrastructure E
           |                 |
           | /api/*          | SPA/static routes
           v                 v
-    Express REST API     prerendered web/dist
+    Express REST API     static SPA web/dist
           |
           +---- Prisma ---- Neon PostgreSQL
           |                  | pooled URL: app queries
@@ -76,7 +79,7 @@ ITRO is presented in the application as a multi-tenant Research Infrastructure E
 | Payments | Razorpay REST API integration, checkout signature verification, raw-body webhook signature verification, invoice/payment records, and settlement accounting. |
 | Storage | AWS SDK for JavaScript S3 client and presigner; VersityGW is the local Docker S3-compatible gateway. `S3_ENDPOINT` enables path-style requests; an S3-compatible provider can be substituted by configuration. |
 | Messaging | Nodemailer for SMTP and a direct Twilio REST API integration for WhatsApp. |
-| DevOps and quality | Docker Compose for local PostgreSQL/VersityGW, Nginx deployment configuration, Jenkins pipeline, PM2/rsync deployment steps, Vitest tests, and Playwright-backed SEO prerendering. |
+| DevOps and quality | Docker Compose for local PostgreSQL/VersityGW, Nginx deployment configuration, Jenkins pipeline, PM2/rsync deployment steps, Vitest tests, and a TypeScript/Vite SPA build. |
 
 The Compose file does **not** containerize the Express or web application. It declares local PostgreSQL and VersityGW services. The Jenkins pipeline builds and tests the workspaces, transfers the server and generated web distribution, runs Prisma deployment migrations, and checks API health.
 
@@ -144,7 +147,7 @@ The frontend route map is in [App.tsx](../web/src/App.tsx). “Portal” below m
 
 Public routes include `/`, `/exchange`, `/search`, `/industries/:slug`, `/technologies/:slug`, `/tests/:slug`, `/packages`, `/packages/:slug`, `/bundles/:slug`, `/providers`, `/institutions/:slug`, `/facilities/:id`, `/equipment`, `/instruments/:id`, `/services/:id`, `/experts`, `/experts/:id`, `/events`, and `/events/:slug`.
 
-The landing page and discovery components expose test/service search, industry and technology browsing, standardized tests, test packages, provider service bundles, provider/institution profiles, facilities and instruments, experts, events, ratings, and accreditation information. SEO code emits page metadata, canonical URLs, and JSON-LD; release build scripts generate `sitemap.xml` and prerender sitemap routes. Search results are explicitly marked `noindex`.
+The landing page and discovery components expose test/service search, industry and technology browsing, standardized tests, test packages, provider service bundles, provider/institution profiles, facilities and instruments, experts, events, ratings, and accreditation information. The frontend is a client-rendered SPA; route navigation and search are handled by React Router.
 
 The public cart route is in the public shell, but order/cart APIs require an authenticated `INDUSTRY_BUYER`. The current public institutions API returned 200 with an empty result set, so public provider discovery depends on actual approved and published listings.
 
@@ -243,7 +246,7 @@ All routes below are mounted below `/api`. The main router is [routes/index.ts](
 | VersityGW `/_/health` | **PASS** — HTTP 200. |
 | Production deployment, live TLS, outbound SMTP/Twilio, live Razorpay transaction | **Not verified by this repository check.** |
 
-The frontend release build runs TypeScript/Vite compilation, sitemap generation, and Playwright-backed prerendering. This report verified the test suite and the build implementation, but did not run a new release build or a full browser-based buyer/provider transaction.
+The frontend build runs TypeScript/Vite compilation and emits static SPA assets. This report verified the test suite and build implementation, but did not run a full browser-based buyer/provider transaction.
 
 ## 8. Production Go-Live Activation Checklist
 
@@ -253,11 +256,11 @@ The frontend release build runs TypeScript/Vite compilation, sitemap generation,
 | 2. Razorpay | Configure live merchant ID/secret and webhook secret through the protected integration workflow or secret-management process; enable the gateway and configure required webhook events. Verify webhook URL reachability and production signature/currency configuration. | Run a low-value authorized production transaction and verify capture, failure, and refund reconciliation; confirm invoice and payment state. Current status endpoint reports the gateway as disabled/not configured. |
 | 3. SMTP and Twilio | Configure production SMTP sender/credentials and Twilio WhatsApp account/sender credentials. Verify sender/domain authentication, recipient consent, templates, delivery logging, failure handling, and rate limits. | Exercise password reset and business notifications in an approved test path; confirm secret values remain masked in admin reads. |
 | 4. S3 key rotation and privacy | Rotate local/bootstrap credentials before production. Select a durable S3-compatible backend (VersityGW or a configured R2-compatible endpoint), use least-privilege credentials where supported, set public base URL and HTTPS endpoint, and validate backup/versioning policy. | Test anonymous read only for `public/*`; verify anonymous access to `private/*` fails; verify an authorized order party can download private documents using an expiring URL. Restrict the VersityGW admin WebUI and S3 API ports to trusted networks. |
-| 5. Nginx, DNS, and TLS | Configure production DNS, reverse proxy, static root, API forwarding, upload routing, secure headers, correct CORS origins, and valid TLS certificates/renewal. The repository has Nginx snippets but no verified live TLS configuration. | Confirm certificate chain and HTTPS behavior, SPA deep links, `/api/health`, cookie behavior behind the proxy, and asset/sitemap availability. |
+| 5. Nginx, DNS, and TLS | Configure production DNS, reverse proxy, static root, API forwarding, upload routing, secure headers, correct CORS origins, and valid TLS certificates/renewal. The repository has Nginx snippets but no verified live TLS configuration. | Confirm certificate chain and HTTPS behavior, SPA deep links, `/api/health`, cookie behavior behind the proxy, and static asset availability. |
 | 6. Neon protection and recovery | In the Neon console, confirm production branch protection, role/credential separation, point-in-time restore retention, backup/recovery procedure, and compute sizing/autoscaling. Decide whether scale-to-zero is acceptable for expected cold-start latency. These console controls are not verifiable from repository files. | Document a restore drill and rollback owner; verify branch settings and restore window in the console without exposing connection strings. |
 | 7. Provider supply and business operations | Onboard real providers; verify accreditation evidence; publish only approved offerings; test catalog-to-service enrollment, order privacy, sample handling, report delivery, fee configuration, and settlement approval. The public institutions endpoint was empty during this check. | Confirm a representative provider appears on public discovery and complete one end-to-end quote and one fixed-price order in a controlled environment. |
 | 8. Wire and exception handling | Define an audited manual bank-transfer reconciliation procedure or implement a protected reconciliation workflow; the current wire submission creates a pending record but no completion/reconciliation endpoint was found. Define an operational dispute process because no dispute feature is represented in the schema/UI. | Demonstrate a pending wire can be reviewed and finalized with an audit trail, and publish an owner/SLA for disputes and payment exceptions. |
 
 ---
 
-**Bottom line:** the codebase has a coherent marketplace foundation, verified Prisma schema/migration state, a passing 33-test suite, working local VersityGW health, S3-compatible private-file handling, and build-time SEO support. Production activation still depends on real provider inventory, live payment and messaging configuration, a production domain/TLS deployment, and documented operational paths for wire reconciliation and disputes.
+**Bottom line:** the codebase has a coherent marketplace foundation, verified Prisma schema/migration state, a passing 33-test suite at the time of this report, working local VersityGW health, S3-compatible private-file handling, and a static SPA build. Production activation still depends on real provider inventory, live payment and messaging configuration, a production domain/TLS deployment, and documented operational paths for wire reconciliation and disputes.

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useParams, Navigate, Link } from "react-router-dom";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -7,7 +7,6 @@ import {
   FileText, ListChecks, Beaker, Zap, IndianRupee, TrendingDown, Layers, Wrench, Package,
 } from "lucide-react";
 import { fetchTestDetail, type Strategy, type RankedProvider } from "@/lib/catalog";
-import { SEO_SITE_URL, useSeo } from "@/lib/useSeo";
 import { money } from "@/lib/format";
 import { LoadingBlock, ErrorState } from "@/components/ui";
 import AddToOrderButton from "@/components/AddToOrderButton";
@@ -73,26 +72,6 @@ export default function TestDetail() {
     retry: false,
   });
   const t = q.data;
-
-  const testJsonLd = useMemo(() => t ? [{
-    "@context": "https://schema.org",
-    "@type": "Service",
-    name: t.name,
-    description: t.description ?? t.summary ?? undefined,
-    serviceType: t.category,
-    provider: t.providers.length
-      ? [...new Set(t.providers.map((provider) => provider.institutionName))]
-          .map((name) => ({ "@type": "Organization", name }))
-      : undefined,
-    areaServed: { "@type": "Country", name: "India" },
-  }] : [], [t]);
-
-  useSeo({
-    title: t ? `${t.name} - Testing & Providers | ITRO` : "Test | ITRO",
-    description: t?.summary ?? t?.description ?? undefined,
-    canonicalPath: `/tests/${slug}`,
-    jsonLd: testJsonLd,
-  });
 
   if (q.isLoading && !t) return <div className="mx-auto max-w-7xl px-4 py-16"><LoadingBlock /></div>;
   if (q.isError) {

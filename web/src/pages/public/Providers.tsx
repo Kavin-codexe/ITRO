@@ -8,7 +8,6 @@ import type { AccreditationRecord, Institution } from "@/lib/types";
 import { haversineKm, formatDistance } from "@/lib/locations";
 import { RatingStars } from "@/components/RatingStars";
 import { Card, Input, Select, LoadingBlock, ErrorState, EmptyState, useToast } from "@/components/ui";
-import { useSeo } from "@/lib/useSeo";
 
 const TYPE_LABEL: Record<string, string> = {
   UNIVERSITY: "University", ENGINEERING_COLLEGE: "Engineering College",
@@ -26,12 +25,6 @@ function accredStyle(status: AccreditationRecord["status"]) {
 
 export default function Providers() {
   const { data, isLoading, isError, error } = useQuery({ queryKey: ["providers"], queryFn: fetchInstitutions });
-
-  useSeo({
-    title: "Accredited Testing Labs in India | ITRO",
-    description: "Browse testing and research laboratories across India. Review facility details, accreditation scopes and available services.",
-    canonicalPath: "/providers",
-  });
 
   const [q, setQ] = useState("");
   const [body, setBody] = useState("");

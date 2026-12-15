@@ -1,6 +1,6 @@
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   ArrowLeft, ShieldCheck, Clock, Building2, MapPin, FileText, Wrench,
   Activity, CalendarCheck, GaugeCircle, CheckCircle2, AlertTriangle, Cpu,
@@ -19,7 +19,6 @@ import { Card, Badge, LoadingBlock, ErrorState, Button, StatusBadge } from "@/co
 import { RatingStars } from "@/components/RatingStars";
 import AddToOrderButton from "@/components/AddToOrderButton";
 import type { EquipmentCondition } from "@/lib/types";
-import { SEO_SITE_URL, useSeo } from "@/lib/useSeo";
 
 export default function ServiceDetail() {
   const { id } = useParams<{ id: string }>();
@@ -33,29 +32,6 @@ export default function ServiceDetail() {
   });
   // Must be declared before any early return — hooks can't run conditionally.
   const [expedited, setExpedited] = useState(false);
-
-  const serviceJsonLd = useMemo(() => service ? [{
-    "@context": "https://schema.org",
-    "@type": "Service",
-    name: service.name,
-    description: service.description ?? undefined,
-    serviceType: service.category,
-    provider: service.institution?.name
-      ? {
-          "@type": "Organization",
-          name: service.institution.name,
-          url: `${SEO_SITE_URL}/institutions/${encodeURIComponent(service.institution.slug)}`,
-        }
-      : undefined,
-    areaServed: { "@type": "Country", name: "India" },
-  }] : [], [service]);
-
-  useSeo({
-    title: service ? `${service.name} Testing Service | ITRO` : "Testing Service | ITRO",
-    description: service?.description ?? (service ? `${service.name} offered by ${service.institution?.name ?? "an ITRO network laboratory"}. Review service details and request a quote through ITRO.` : "Explore testing and research services offered by ITRO network laboratories."),
-    canonicalPath: `/services/${id ?? ""}`,
-    jsonLd: serviceJsonLd,
-  });
 
   if (isLoading) return <div className="mx-auto max-w-6xl px-4 py-10"><LoadingBlock /></div>;
   if (isError || !service)

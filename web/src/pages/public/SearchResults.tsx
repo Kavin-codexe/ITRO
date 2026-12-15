@@ -5,18 +5,10 @@ import { searchAll } from "@/lib/queries";
 import { RatingStars } from "@/components/RatingStars";
 import GlobalSearch from "@/components/GlobalSearch";
 import { LoadingBlock } from "@/components/ui";
-import { useSeo } from "@/lib/useSeo";
 
 export default function SearchResults() {
   const [params] = useSearchParams();
   const q = (params.get("q") ?? "").trim();
-
-  useSeo({
-    title: q ? `Search results for ${q} | ITRO` : "Search ITRO",
-    description: "Search testing services, certification packages, accredited labs, experts and standards on ITRO.",
-    canonicalPath: "/search",
-    robots: "noindex, follow",
-  });
 
   const { data, isLoading } = useQuery({
     queryKey: ["search-page", q],

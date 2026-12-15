@@ -4,7 +4,6 @@ import clsx from "clsx";
 import ExchangeBrowser from "@/components/ExchangeBrowser";
 import BundleBrowser from "@/components/BundleBrowser";
 import EquipmentBrowser from "@/components/EquipmentBrowser";
-import { useSeo } from "@/lib/useSeo";
 
 type Tab = "services" | "bundles" | "equipment";
 const TABS: { key: Tab; label: string; icon: typeof FlaskConical }[] = [
@@ -17,14 +16,6 @@ export default function Catalog({ defaultTab = "services" }: { defaultTab?: Tab 
   const [params, setParams] = useSearchParams();
   const raw = params.get("tab");
   const tab: Tab = (TABS.some((t) => t.key === raw) ? raw : defaultTab) as Tab;
-
-  useSeo({
-    title: defaultTab === "equipment" ? "Laboratory Equipment & Instruments | ITRO" : "Testing Services & Accredited Lab Catalog | ITRO",
-    description: defaultTab === "equipment"
-      ? "Find laboratory instruments and testing equipment available from research facilities across India."
-      : "Search testing services, accredited Indian laboratories, test bundles and research equipment on ITRO.",
-    canonicalPath: defaultTab === "equipment" ? "/equipment" : "/exchange",
-  });
 
   function setTab(next: Tab) {
     const p = new URLSearchParams(params);

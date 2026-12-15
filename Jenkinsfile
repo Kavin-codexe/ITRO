@@ -37,11 +37,6 @@ pipeline {
             defaultValue: '',
             description: 'Required staging API base URL, including /api'
         )
-        string(
-            name: 'STAGING_SITE_URL',
-            defaultValue: '',
-            description: 'Required staging public website URL'
-        )
         booleanParam(
             name: 'RUN_SONARQUBE',
             defaultValue: false,
@@ -57,7 +52,6 @@ pipeline {
         PRODUCTION_DEPLOY_PATH = '/home/ubuntu/ITRO-development'
         PRODUCTION_PM2_APP_NAME = 'itro-api'
         PRODUCTION_API_URL = 'https://itro.co.in/api'
-        PRODUCTION_SITE_URL = 'https://itro.co.in'
         SONAR_PROJECT_KEY = 'itro-platform'
         SONAR_HOST_URL = 'http://3.6.251.121:9000'
         SONAR_TOKEN_ID = 'sonarqube_tokan_ITRO'
@@ -78,8 +72,7 @@ pipeline {
                         STAGING_SSH_USER: params.STAGING_SSH_USER,
                         STAGING_DEPLOY_PATH: params.STAGING_DEPLOY_PATH,
                         STAGING_PM2_APP_NAME: params.STAGING_PM2_APP_NAME,
-                        STAGING_API_URL: params.STAGING_API_URL,
-                        STAGING_SITE_URL: params.STAGING_SITE_URL
+                        STAGING_API_URL: params.STAGING_API_URL
                     ]
                     def missing = required.findAll { key, value -> !value?.trim() }.keySet()
                     if (!missing.isEmpty()) {
@@ -93,9 +86,8 @@ pipeline {
                         !(params.STAGING_PM2_APP_NAME ==~ /^[A-Za-z0-9._-]+$/)) {
                         error('Staging host, SSH user, absolute deploy path, or PM2 name contains unsupported characters.')
                     }
-                    if (!(params.STAGING_API_URL ==~ /^https?:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~-]+)*\/api$/) ||
-                        !(params.STAGING_SITE_URL ==~ /^https?:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~-]+)*\/?$/)) {
-                        error('STAGING_API_URL and STAGING_SITE_URL must be valid HTTP(S) URLs; STAGING_API_URL must end in /api.')
+                    if (!(params.STAGING_API_URL ==~ /^https?:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~-]+)*\/api$/)) {
+                        error('STAGING_API_URL must be a valid HTTP(S) URL ending in /api.')
                     }
 
                     env.DEPLOY_STAGE_HOST = params.STAGING_DEPLOY_HOST
@@ -103,7 +95,6 @@ pipeline {
                     env.DEPLOY_STAGE_PATH = params.STAGING_DEPLOY_PATH
                     env.DEPLOY_STAGE_PM2 = params.STAGING_PM2_APP_NAME
                     env.DEPLOY_STAGE_API = params.STAGING_API_URL.replaceAll('/+$', '')
-                    env.DEPLOY_STAGE_SITE = params.STAGING_SITE_URL.replaceAll('/+$', '')
                     env.RELEASE_REF = params.COMMIT_ID?.trim() ? params.COMMIT_ID.trim() : "*/${params.BRANCH}"
                     echo "Staging target validated: ${env.DEPLOY_STAGE_USER}@${env.DEPLOY_STAGE_HOST}:${env.DEPLOY_STAGE_PATH}"
                     echo "Production target: ${env.PRODUCTION_SSH_USER}@${env.PRODUCTION_DEPLOY_HOST}:${env.PRODUCTION_DEPLOY_PATH}"
@@ -128,11 +119,9 @@ pipeline {
                 sh 'npm --workspace server run build'
                 sh 'npm --workspace server run test'
                 sh 'npm --workspace web test'
-                sh 'npx playwright install chromium'
                 withEnv([
                     "NODE_ENV=production",
-                    "VITE_API_URL=${env.DEPLOY_STAGE_API}",
-                    "VITE_SITE_URL=${env.DEPLOY_STAGE_SITE}"
+                    "VITE_API_URL=${env.DEPLOY_STAGE_API}"
                 ]) {
                     sh 'npm --workspace web run build'
                 }
@@ -244,8 +233,7 @@ REMOTE_SCRIPT
             steps {
                 withEnv([
                     "NODE_ENV=production",
-                    "VITE_API_URL=${env.PRODUCTION_API_URL}",
-                    "VITE_SITE_URL=${env.PRODUCTION_SITE_URL}"
+                    "VITE_API_URL=${env.PRODUCTION_API_URL}"
                 ]) {
                     sh 'npm --workspace web run build'
                 }

@@ -14,7 +14,6 @@ import { BundleCard } from "@/components/BundleCard";
 import { RatingStars } from "@/components/RatingStars";
 import { Card, Badge, Input, Button, LoadingBlock, ErrorState, EmptyState, useToast } from "@/components/ui";
 import { Star } from "lucide-react";
-import { SEO_SITE_URL, useSeo } from "@/lib/useSeo";
 
 interface ProviderReview {
   id: string; rating: number; comment?: string | null;
@@ -50,29 +49,6 @@ export default function InstitutionProfile() {
     queryKey: ["institution", slug],
     queryFn: () => fetchInstitution(slug!) as Promise<InstitutionDetail>,
     enabled: !!slug,
-  });
-
-  const institutionJsonLd = useMemo(() => data ? [{
-    "@context": "https://schema.org",
-    "@type": "Organization",
-    name: data.name,
-    url: `${SEO_SITE_URL}/institutions/${encodeURIComponent(data.slug)}`,
-    description: data.about ?? undefined,
-    address: {
-      "@type": "PostalAddress",
-      addressLocality: data.city || undefined,
-      addressRegion: data.state || undefined,
-      addressCountry: data.country || undefined,
-      postalCode: data.postalCode || undefined,
-    },
-    logo: data.logoUrl ? new URL(data.logoUrl, SEO_SITE_URL).href : undefined,
-  }] : [], [data]);
-
-  useSeo({
-    title: data ? `${data.name} | Testing & Research Lab on ITRO` : "Research Institution | ITRO",
-    description: data?.about ?? (data ? `Explore testing services, facilities, experts and events at ${data.name}${data.city ? ` in ${data.city}` : ""}.` : "Explore research institutions and testing laboratories on ITRO."),
-    canonicalPath: `/institutions/${slug ?? ""}`,
-    jsonLd: institutionJsonLd,
   });
 
   const services = data?.services ?? [];

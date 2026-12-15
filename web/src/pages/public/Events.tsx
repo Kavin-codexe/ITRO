@@ -8,7 +8,6 @@ import type { EventItem } from "@/lib/types";
 import { dateTime } from "@/lib/format";
 import { imageForCategory } from "@/lib/imagery";
 import { Input, LoadingBlock, ErrorState, EmptyState, Card } from "@/components/ui";
-import { useSeo } from "@/lib/useSeo";
 
 export const EVENT_TYPE_LABEL: Record<string, string> = {
   WORKSHOP: "Workshop", WEBINAR: "Webinar", TRAINING: "Training", OPEN_DAY: "Open day", CONFERENCE: "Conference",
@@ -51,12 +50,6 @@ export default function Events() {
   const [q, setQ] = useState("");
   const [type, setType] = useState("");
   const { data, isLoading, isError, error } = useQuery({ queryKey: ["events", type], queryFn: () => fetchEvents({ type: type || undefined }) });
-
-  useSeo({
-    title: "Research Events, Workshops & Training | ITRO",
-    description: "Discover workshops, webinars, training and open days hosted by testing and research laboratories on the ITRO network.",
-    canonicalPath: "/events",
-  });
 
   const events = useMemo(() => {
     const t = q.trim().toLowerCase();

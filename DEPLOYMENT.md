@@ -173,7 +173,7 @@ before routing user traffic to it.
 A `Jenkinsfile` at the repo root drives build + deploy for both `server/` and `web/`.
 The pipeline uses a staging-first flow: build and test, deploy to staging, apply
 staging migrations, require a database-aware staging health check, pause for
-approval, then rebuild the frontend with production URLs, deploy to production,
+approval, then rebuild the frontend with the production API URL, deploy to production,
 apply production migrations, and require a production health check.
 
 Configure these required Jenkins parameters before each run:
@@ -185,7 +185,6 @@ Configure these required Jenkins parameters before each run:
 | `STAGING_DEPLOY_PATH` | Absolute project directory on staging |
 | `STAGING_PM2_APP_NAME` | Staging PM2 process name |
 | `STAGING_API_URL` | Staging API base URL ending in `/api` |
-| `STAGING_SITE_URL` | Staging canonical website URL |
 | `BRANCH` / `COMMIT_ID` | Source revision; a commit ID takes precedence |
 | `RUN_SONARQUBE` | Optional SonarQube scan and quality gate |
 
@@ -193,8 +192,8 @@ The pipeline fails before checkout/build if the required staging parameters are
 missing or malformed. Keep staging and production databases, credentials,
 storage buckets, and external-service credentials separate. The deploy hosts
 must have the configured Node.js version, npm, PM2, and an existing `server/.env`;
-the Jenkins agent needs Git/SSH, `rsync`, `curl`, and permission to install
-Playwright Chromium. SSH keys must be authorized for GitHub and both hosts.
+the Jenkins agent needs Git/SSH, `rsync`, and `curl`. SSH keys must be authorized
+for GitHub and both hosts.
 The host-side preflight checks required environment settings before running
 Prisma migrations; both staging and production require S3-compatible storage
 and a non-placeholder production-strength `JWT_SECRET`, plus explicit
@@ -204,14 +203,14 @@ promotion, the deployment owner must take and verify a restorable production
 PostgreSQL snapshot and confirm the recovery point.
 
 The build stage runs the server build and existing frontend test suite, then
-builds the web app with the staging API/site URLs. There is currently no
+builds the web app with the staging API URL. There is currently no
 backend test script in the workspace. On each host the pipeline rsyncs sources
 and built static files, installs dependencies, builds the server, runs
 `npx prisma migrate deploy`, and restarts or starts the configured PM2 process.
 The health gates request `/api/health` and require HTTP 200; this endpoint also
 checks database connectivity. The exact production approval prompt is
 **“Promote staging build to production?”**. After approval, the frontend is
-rebuilt from the same checked-out source with the production API/site URLs.
+rebuilt from the same checked-out source with the production API URL.
 
 The production host/API values remain configured in the Jenkinsfile. Staging
 host details are intentionally not hard-coded. Jenkins credentials, branch
@@ -228,56 +227,14 @@ pipeline source alone is not evidence that a release has succeeded.
 ```bash
 cd ITRO/rix-platform/web
 npm ci
-# set the public API and canonical site URLs before building
-printf 'VITE_API_URL=https://api.itro.example.com/api\nVITE_SITE_URL=https://itro.co.in\nVITE_PLATFORM_NAME=ITRO\n' > .env.production
-npx playwright install chromium
-npm run build      # outputs static files to web/dist/
+# set the API URL used by the browser for production requests
+VITE_API_URL=https://api.itro.example.com/api npm run build
 ```
 
-When `VITE_API_URL` is configured, the build's `prebuild` step queries the
-public API and regenerates `web/public/sitemap.xml` from active industries,
-technologies, tests, packages, events, published institutions, facilities,
-services, instruments, and bundles. It excludes search results, account pages,
-and individual expert profiles. Sitemap generation fails the build if a
-configured API cannot be reached or returns invalid data; without an API URL,
-the checked-in sitemap of public landing routes is retained. Set
-`VITE_SITE_URL` when building for a staging or non-production hostname; it
-controls canonical URLs, social image URLs, and the sitemap/robots host. The
-`postbuild` step uses the installed Playwright Chromium browser to render every
-URL in that sitemap into a route-specific `index.html` file under `web/dist/`.
-This makes the initial HTML contain the page title, description, canonical,
-structured data, and rendered page content. Builds with the API URL set must
-be able to reach it, and deployment CI must install Chromium before building.
-
-Deploy the contents of **`web/dist/`** to any static host. The crawler files
-(`robots.txt`, `sitemap.xml`, and `llms.txt`) are copied there by Vite from
-`web/public/`.
-
-### 6.3 Search crawler rollout
-
-The static SEO files in `web/public/` include a sitemap of public routes,
-crawler directives, and `llms.txt`. With `VITE_API_URL` set, the sitemap is
-generated from published public API data at build time. The application sets
-route-specific metadata and structured data in the browser. Keep `/search` and
-`/cart` out of the sitemap and `noindex`; exclude authentication, buyer
-account/order, admin, operator, and platform routes from indexing. Expert
-profiles are `noindex` and excluded from the sitemap until an owner privacy
-review authorizes indexing.
-
-**Rendering limitation:** this is a client-rendered SPA. Static hosting and the
-Nginx configuration return the same `index.html` shell for application routes;
-route-specific titles, descriptions, canonicals, and JSON-LD are added after
-JavaScript runs. Crawlers that execute JavaScript can render these updates, but
-social preview bots and other non-JavaScript crawlers may not. Route-specific
-pre-rendering or SSR remains necessary for reliable HTML previews and indexing
-across dynamic detail pages. Verify crawler rendering in Google Search Console
-and Bing Webmaster Tools before claiming full route-level crawlability.
-personal/account data into generated HTML. Exclude changing prices from static
-HTML unless a price-change publish hook can trigger an immediate rebuild;
-otherwise prices risk going stale. Rebuild at least nightly and trigger a
-rebuild after every publish/unpublish, catalog, institution, event, or price
-change. Compare each route's pre-rendered HTML with its hydrated staging page
-before enabling the output.
+The build compiles TypeScript and creates the client-side SPA in **`web/dist/`**.
+It does not query the API or require a browser installation. Set
+`VITE_API_URL` to the production API origin ending in `/api`; in local
+development, the default `/api` path is proxied to `http://localhost:4000`.
 
 ### 6.2 Hosting options
 
@@ -345,15 +302,11 @@ Issue TLS with: `sudo certbot --nginx -d itro.example.com`.
    if verifying another approved host):
 
    ```sh
-   curl -i https://itro.co.in/robots.txt
-   curl -i https://itro.co.in/sitemap.xml
-   curl -i https://itro.co.in/llms.txt
    curl -i https://itro.co.in/this-route-must-not-exist-92841
    ```
 
-   The first three should return `200` with `text/plain`, `application/xml`,
-   and `text/plain` respectively. The made-up URL should return HTTP `404`.
-   Also smoke-test `/`, `/login`, `/register`, `/cart`, `/app`, `/admin`,
+   The made-up URL should return HTTP `404`. Also smoke-test `/`, `/login`,
+   `/register`, `/cart`, `/app`, `/admin`,
    `/operator`, `/platform`, `/assets/<known-built-asset>`, `/favicon.svg`,
    `/api/health`, and a known `/uploads/<file>` to confirm that the SPA, static,
    and backend routes still reach their intended handlers.
@@ -711,7 +664,7 @@ cannot be associated with an order by another buyer. In S3 mode, the API issues
 a five-minute signed URL only after checking order membership and file
 references; in local mode, it streams the same object only after those checks.
 `public-uploads/` and `public/` must contain only intentionally public media.
-`robots.txt` is not an access-control mechanism.
+File access must be enforced by server-side authorization, not crawler directives.
 
 ### 9.2 Local Nginx checks on Windows with Docker
 
@@ -742,18 +695,13 @@ docker run --detach --rm --name itro-nginx-test --publish 8088:8080 `
   nginx:alpine
 
 docker exec itro-nginx-test nginx -t
-curl.exe -sS -o NUL -w "%{http_code} %{content_type}`n" http://localhost:8088/robots.txt
-curl.exe -sS -o NUL -w "%{http_code} %{content_type}`n" http://localhost:8088/sitemap.xml
-curl.exe -sS -o NUL -w "%{http_code} %{content_type}`n" http://localhost:8088/llms.txt
 curl.exe -sS -o NUL -w "%{http_code} %{content_type}`n" http://localhost:8088/this-route-must-not-exist-92841
 curl.exe -sS -o NUL -w "%{http_code} %{content_type}`n" http://localhost:8088/search
 docker stop itro-nginx-test
 ```
 
-Expect `200 text/plain` for robots and llms, `200 application/xml` for the
-sitemap, `404` for the made-up URL, and an `X-Robots-Tag: noindex, nofollow`
-header for `/search` (inspect headers with `curl.exe -sSI
-http://localhost:8088/search`). If the backend is also running on Windows at
+Expect `404` for the made-up URL and `200 text/html` for `/search`. If the
+backend is also running on Windows at
 port 4000, the proxy paths can be smoke-tested with
 `curl.exe -i http://localhost:8088/api/health` and a known
 `/uploads/<file>`. The test copy changes only the upstream hostname so the

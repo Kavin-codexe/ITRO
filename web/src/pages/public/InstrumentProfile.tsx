@@ -18,7 +18,6 @@ import { RatingStars } from "@/components/RatingStars";
 import { useAuth } from "@/lib/auth";
 import type { DocumentType, AvailabilityDay, AvailabilitySlot } from "@/lib/types";
 import { Card, Badge, LoadingBlock, ErrorState, StatusBadge, Button, useToast } from "@/components/ui";
-import { useSeo } from "@/lib/useSeo";
 
 const PRICING_LABEL: Record<string, string> = {
   FLAT: "Flat", PER_HOUR: "Per hour", PER_SAMPLE: "Per sample", PER_TEST: "Per test",
@@ -49,12 +48,6 @@ export default function InstrumentProfile() {
     queryKey: ["public-instrument", id],
     queryFn: () => fetchPublicInstrument(id!),
     enabled: !!id,
-  });
-
-  useSeo({
-    title: inst ? `${inst.name} | ITRO Laboratory Equipment` : "Laboratory Instrument | ITRO",
-    description: inst?.description ?? (inst ? `${inst.name} at ${inst.institution.name}. View specifications, availability and booking information on ITRO.` : "View laboratory instrument specifications and availability on ITRO."),
-    canonicalPath: `/instruments/${id ?? ""}`,
   });
 
   if (isLoading) return <div className="mx-auto max-w-6xl px-4 py-10"><LoadingBlock /></div>;

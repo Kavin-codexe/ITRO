@@ -83,15 +83,13 @@ export async function seedCatalog() {
     const industry = await prisma.industry.upsert({
       where: { slug: ind.slug },
       update: {
-        title: ind.title, icon: ind.icon, seoTitle: ind.seoTitle,
-        seoDescription: ind.seoDescription, heroTagline: ind.heroTagline, intro: ind.intro,
-        seoKeywords: ind.seoKeywords, relatedCategories: ind.relatedCategories,
+        title: ind.title, icon: ind.icon, heroTagline: ind.heroTagline, intro: ind.intro,
+        relatedCategories: ind.relatedCategories,
         faq: ind.faq as unknown as Prisma.InputJsonValue, order: i, isActive: true,
       },
       create: {
-        slug: ind.slug, title: ind.title, icon: ind.icon, seoTitle: ind.seoTitle,
-        seoDescription: ind.seoDescription, heroTagline: ind.heroTagline, intro: ind.intro,
-        seoKeywords: ind.seoKeywords, relatedCategories: ind.relatedCategories,
+        slug: ind.slug, title: ind.title, icon: ind.icon, heroTagline: ind.heroTagline, intro: ind.intro,
+        relatedCategories: ind.relatedCategories,
         faq: ind.faq as unknown as Prisma.InputJsonValue, order: i, isActive: true,
       },
     });

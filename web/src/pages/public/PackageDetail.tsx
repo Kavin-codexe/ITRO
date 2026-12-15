@@ -7,7 +7,6 @@ import {
   CheckCircle2, ShoppingCart, Clock,
 } from "lucide-react";
 import { fetchPackageDetail, addPackageToCart, type Strategy } from "@/lib/catalog";
-import { useSeo } from "@/lib/useSeo";
 import { money } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import { LoadingBlock, ErrorState, Button, useToast } from "@/components/ui";
@@ -44,12 +43,6 @@ export default function PackageDetail() {
     mutationFn: () => addPackageToCart({ packageSlug: slug, strategy }),
     onSuccess: () => { toast.push("success", "Package added to your cart."); qc.invalidateQueries({ queryKey: ["cart"] }); },
     onError: (e: any) => toast.push("error", e?.response?.data?.message || "Could not add package."),
-  });
-
-  useSeo({
-    title: pkg ? `${pkg.name} | ITRO` : "Package | ITRO",
-    description: pkg?.summary ?? undefined,
-    canonicalPath: `/packages/${slug}`,
   });
 
   if (q.isLoading && !pkg) return <div className="mx-auto max-w-7xl px-4 py-16"><LoadingBlock /></div>;

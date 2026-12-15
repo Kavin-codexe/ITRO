@@ -1,4 +1,3 @@
-import { useMemo } from "react";
 import { useParams, Link, useNavigate, useLocation } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -11,7 +10,6 @@ import { useAuth } from "@/lib/auth";
 import { Card, LoadingBlock, ErrorState, Button, Badge, useToast } from "@/components/ui";
 import ShareButton from "@/components/ShareButton";
 import { EVENT_TYPE_LABEL } from "./Events";
-import { SEO_SITE_URL, useSeo } from "@/lib/useSeo";
 
 export default function EventDetail() {
   const { slug } = useParams<{ slug: string }>();
@@ -25,43 +23,6 @@ export default function EventDetail() {
     queryKey: ["event", slug],
     queryFn: () => fetchEvent(slug!),
     enabled: !!slug,
-  });
-
-  const eventJsonLd = useMemo(() => {
-    if (!e) return [];
-    return [{
-      "@context": "https://schema.org",
-      "@type": "Event",
-      name: e.title,
-      description: e.description ?? undefined,
-      startDate: e.startAt,
-      endDate: e.endAt ?? undefined,
-      eventAttendanceMode: e.mode === "ONLINE"
-        ? "https://schema.org/OnlineEventAttendanceMode"
-        : e.mode === "HYBRID"
-          ? "https://schema.org/MixedEventAttendanceMode"
-          : "https://schema.org/OfflineEventAttendanceMode",
-      eventStatus: "https://schema.org/EventScheduled",
-      image: e.imageUrl ? [new URL(e.imageUrl, SEO_SITE_URL).href] : undefined,
-      organizer: e.institution ? { "@type": "Organization", name: e.institution.name } : undefined,
-      location: e.mode === "ONLINE"
-        ? { "@type": "VirtualLocation", url: `${SEO_SITE_URL}/events/${encodeURIComponent(e.slug)}` }
-        : { "@type": "Place", name: e.location || e.institution?.name, address: [e.institution?.city, e.institution?.state].filter(Boolean).join(", ") || undefined },
-      offers: {
-        "@type": "Offer",
-        price: e.price,
-        priceCurrency: "INR",
-        availability: e.spotsLeft === 0 ? "https://schema.org/SoldOut" : "https://schema.org/InStock",
-        url: `${SEO_SITE_URL}/events/${encodeURIComponent(e.slug)}`,
-      },
-    }];
-  }, [e]);
-
-  useSeo({
-    title: e ? `${e.title} | ITRO Events` : "Research Event | ITRO",
-    description: e?.description ?? (e ? `${EVENT_TYPE_LABEL[e.type] ?? "Event"} hosted by ${e.institution?.name ?? "an ITRO network institution"}.` : "View research workshops and events from ITRO network laboratories."),
-    canonicalPath: `/events/${slug ?? ""}`,
-    jsonLd: eventJsonLd,
   });
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ["event", slug] });

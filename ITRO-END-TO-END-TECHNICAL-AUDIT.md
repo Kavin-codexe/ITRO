@@ -5,6 +5,10 @@
 **Audited against:** `main` at commit `bf2136a`  
 **Audit scope:** Git history/worktree, backend, frontend, Prisma schema/migrations, deployments, tests, storage, security, and live localhost endpoints.
 
+> Historical snapshot: the SEO features and release steps described below were
+> subsequently removed. Current frontend build and deployment behavior is
+> documented in [DEPLOYMENT.md](./DEPLOYMENT.md).
+
 ## 1. Executive Summary
 
 ### 1.1 Evolution
@@ -210,28 +214,12 @@ The second stage could not run against `http://localhost:4000`.
 - Framework: Vitest
 - Command: `npm test --workspace web`
 
-### 4.4 SEO Implementation
+### 4.4 Removed SEO implementation
 
-Implemented:
-
-- Route-specific metadata
-- Canonical URLs
-- Open Graph and Twitter metadata
-- Organization, WebSite, WebPage, FAQ, Event, Service, and breadcrumb JSON-LD
-- [robots.txt](/C:/Users/kavin/Downloads/ITRO-main/web/public/robots.txt)
-- [sitemap.xml](/C:/Users/kavin/Downloads/ITRO-main/web/public/sitemap.xml)
-- [llms.txt](/C:/Users/kavin/Downloads/ITRO-main/web/public/llms.txt)
-- [generate-sitemap.mjs](/C:/Users/kavin/Downloads/ITRO-main/web/scripts/generate-sitemap.mjs)
-- [prerender-public-routes.mjs](/C:/Users/kavin/Downloads/ITRO-main/web/scripts/prerender-public-routes.mjs)
-- [useSeo.ts](/C:/Users/kavin/Downloads/ITRO-main/web/src/lib/useSeo.ts)
-
-A release build requires:
-
-```powershell
-$env:VITE_API_URL="https://api.example.com/api"
-$env:VITE_SITE_URL="https://www.example.com"
-npm run build --workspace web
-```
+The route metadata, structured data, crawler assets, and SEO-specific
+pre-rendering described in this historical audit have since been removed. The
+current frontend build is a TypeScript/Vite SPA build and does not query the API
+or require Playwright.
 
 ## 5. Git Worktree Audit
 
@@ -783,16 +771,16 @@ npx prisma generate --schema=server/prisma/schema.prisma
 npx prisma migrate status --schema=server/prisma/schema.prisma
 ```
 
-Run the release build with deployed URLs:
+Run the frontend build with the deployed API URL:
 
 ```powershell
 $env:NODE_ENV="production"
 $env:VITE_API_URL="https://api.example.com/api"
-$env:VITE_SITE_URL="https://www.example.com"
 npm run build --workspace web
 ```
 
-Verify sitemap generation, prerendered HTML, canonical URLs, JSON-LD, images, upload URLs and absence of localhost URLs.
+Verify the SPA build, deep-link fallback, images, upload URLs, and absence of
+unexpected localhost API URLs.
 
 #### 8. Verify staging
 
@@ -803,7 +791,6 @@ Configure Jenkins staging parameters:
 - `STAGING_DEPLOY_PATH`
 - `STAGING_PM2_APP_NAME`
 - `STAGING_API_URL`
-- `STAGING_SITE_URL`
 
 Verify API health, migrations, frontend loading, HTTPS, CORS, login/cookies, password reset, buyer journeys, provider approval, public filtering, reservations, RFQ/quote acceptance, NDA, reports, documents, invoices, Razorpay, webhooks, SMTP, Twilio and R2.
 
@@ -851,7 +838,6 @@ Create a protected Neon snapshot or backup, restore to a disposable staging data
 
 - Database runtime was intermittent/disconnected at final check
 - Uncommitted implementation changes remain
-- Full release SEO build requires a live API
 - No live Razorpay credentials or webhook verification
 - No live R2 credentials/bucket
 - No live SMTP verification

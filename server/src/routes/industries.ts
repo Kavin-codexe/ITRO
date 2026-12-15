@@ -23,7 +23,6 @@ industriesRouter.get("/industries", async (_req, res) => {
   });
   res.json(industries.map((i) => ({
     id: i.id, slug: i.slug, title: i.title, icon: i.icon,
-    seoTitle: i.seoTitle, seoDescription: i.seoDescription,
     heroTagline: i.heroTagline, intro: i.intro,
     testCount: i._count.tests, packageCount: i._count.packages,
   })));
@@ -51,9 +50,8 @@ industriesRouter.get("/industries/:slug", async (req, res) => {
 
   res.json({
     id: industry.id, slug: industry.slug, title: industry.title, icon: industry.icon,
-    seoTitle: industry.seoTitle, seoDescription: industry.seoDescription,
     heroTagline: industry.heroTagline, intro: industry.intro,
-    seoKeywords: industry.seoKeywords, relatedCategories: industry.relatedCategories,
+    relatedCategories: industry.relatedCategories,
     faq: industry.faq,
     standards: industry.standards.map((s) => ({ code: s.code, name: s.name })),
     tests: industry.tests.map((t) => ({

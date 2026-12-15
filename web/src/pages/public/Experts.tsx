@@ -6,19 +6,12 @@ import { fetchExchangeExperts } from "@/lib/queries";
 import { money } from "@/lib/format";
 import { Card, LoadingBlock, ErrorState, EmptyState, Input } from "@/components/ui";
 import type { RatePeriod } from "@/lib/types";
-import { useSeo } from "@/lib/useSeo";
 
 const RATE_LABEL: Record<RatePeriod, string> = { HOURLY: "/ hr", DAILY: "/ day", PROJECT: "/ project" };
 
 export default function Experts() {
   const [q, setQ] = useState("");
   const [expertise, setExpertise] = useState("");
-
-  useSeo({
-    title: "Research Experts & Technical Specialists | ITRO",
-    description: "Find researchers, technicians and consultants from institutions on the ITRO testing and research network.",
-    canonicalPath: "/experts",
-  });
 
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ["exchange-experts", { q, expertise }],

@@ -6,7 +6,6 @@ import {
 import { fetchTechnology } from "@/lib/catalog";
 import { iconFor } from "@/lib/industryIcons";
 import { imageForCategory } from "@/lib/imagery";
-import { useSeo } from "@/lib/useSeo";
 import { LoadingBlock, ErrorState } from "@/components/ui";
 import HeroArt from "@/components/HeroArt";
 
@@ -14,12 +13,6 @@ export default function Technology() {
   const { slug = "" } = useParams();
   const q = useQuery({ queryKey: ["technology", slug], queryFn: () => fetchTechnology(slug), retry: false });
   const t = q.data;
-
-  useSeo({
-    title: t ? `${t.title} - Instruments, Tests & Labs | ITRO` : "Technology | ITRO",
-    description: t?.blurb ?? undefined,
-    canonicalPath: `/technologies/${slug}`,
-  });
 
   if (q.isLoading) return <div className="mx-auto max-w-7xl px-4 py-16"><LoadingBlock /></div>;
   if (q.isError) {
