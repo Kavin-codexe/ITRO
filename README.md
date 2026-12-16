@@ -60,13 +60,13 @@ per-account password variables (`SUPERADMIN_INITIAL_PASSWORD`,
 `DEMO_OPERATOR_PASSWORD`, and `DEMO_INDUSTRY_BUYER_PASSWORD`) in `server/.env`.
 The configured password is shared only when a per-account value is not provided.
 
-| Role | Email | Password source |
-|---|---|---|
-| Platform super admin | super@rix.local | `SUPERADMIN_INITIAL_PASSWORD` or `DEMO_USERS_PASSWORD` |
-| Institution admin | admin@northgate.rix.local | `DEMO_INSTITUTION_ADMIN_PASSWORD` or `DEMO_USERS_PASSWORD` |
-| Lab manager | labmgr@northgate.rix.local | `DEMO_LAB_MANAGER_PASSWORD` or `DEMO_USERS_PASSWORD` |
-| Operator | operator@northgate.rix.local | `DEMO_OPERATOR_PASSWORD` or `DEMO_USERS_PASSWORD` |
-| Industry buyer | buyer@meridian.rix.local | `DEMO_INDUSTRY_BUYER_PASSWORD` or `DEMO_USERS_PASSWORD` |
+| Role | Email |
+|---|---|
+| Platform super admin | super@rix.local |
+| Institution admin | admin@northgate.rix.local |
+| Lab manager | labmgr@northgate.rix.local |
+| Operator | operator@northgate.rix.local |
+| Industry buyer | buyer@meridian.rix.local |
 
 ## Core modules
 
