@@ -8,6 +8,7 @@ generator client {
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 // ------------------------------------------------------------------
@@ -107,6 +108,7 @@ model Institution {
   name           String
   slug           String          @unique          // subdomain / URL key
   type           InstitutionType @default(UNIVERSITY)
+  isApproved     Boolean         @default(true)     // provider listings require platform approval
   addressLine1   String?
   addressLine2   String?
   city           String?
@@ -164,6 +166,7 @@ model User {
   name          String
   email         String   @unique
   passwordHash  String
+  authTokenVersion Int     @default(0)
   phone         String?
   orgName       String?  // for external / industry buyers
   isActive      Boolean  @default(true)
@@ -183,6 +186,18 @@ model User {
   couponRedemptions CouponRedemption[]
   creditEntries   CreditEntry[]
   eventRegistrations EventRegistration[]
+  passwordResetTokens PasswordResetToken[]
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 // ------------------------------------------------------------------
@@ -628,6 +643,10 @@ model Payment {
   amount    Float
   method    String        // upi | card | netbanking | wire
   reference String?
+  gatewayOrderId    String?
+  gatewayPaymentId  String? @unique
+  currency          String @default("INR")
+  rawStatus         String?
   status    PaymentStatus @default(PENDING)
   paidAt    DateTime?
   createdAt DateTime      @default(now())
@@ -659,6 +678,7 @@ model PlatformSetting {
   razorpayEnabled   Boolean @default(false)
   razorpayKeyId     String?
   razorpayKeySecret String?
+  razorpayWebhookSecret String?
 
   // ---- Email notifications (SMTP) ----
   emailEnabled Boolean @default(false)
@@ -686,13 +706,10 @@ model Industry {
   slug           String   @unique
   title          String
   icon           String?           // lucide icon key rendered on the frontend
-  seoTitle       String?
-  seoDescription String?
   heroTagline    String?
   intro          String?
-  seoKeywords       String[] @default([])
   relatedCategories String[] @default([])
-  faq            Json?    @default("[]") // [{ q, a }] — also emitted as FAQPage JSON-LD
+  faq            Json?    @default("[]") // [{ q, a }]
   order          Int      @default(0)
   isActive       Boolean  @default(true)
   createdAt      DateTime @default(now())

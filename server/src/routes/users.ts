@@ -5,6 +5,7 @@ import { AppError, paginate, pageResult } from "../http";
 import { requireAuth, requireRole, currentUser } from "../middleware/auth";
 import { requireInstitutionId } from "../lib/tenant";
 import { hashPassword } from "../lib/tokens";
+import { passwordSchema } from "../lib/password";
 
 export const usersRouter = Router();
 
@@ -50,7 +51,7 @@ const createSchema = z.object({
   name: z.string().min(1),
   email: z.string().email().transform((e) => e.trim().toLowerCase()),
   role: z.enum(institutionRoles),
-  password: z.string().min(6),
+  password: passwordSchema,
   phone: z.string().optional(),
 });
 

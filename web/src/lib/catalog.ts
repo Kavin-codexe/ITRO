@@ -19,14 +19,13 @@ export interface CatalogPackageSummary {
 }
 export interface IndustryDetail {
   id: string; slug: string; title: string; icon: string | null;
-  seoTitle: string | null; seoDescription: string | null;
   heroTagline: string | null; intro: string | null;
-  seoKeywords: string[]; relatedCategories: string[]; faq: IndustryFaq[];
+  relatedCategories: string[]; faq: IndustryFaq[];
   standards: IndustryStandard[]; tests: CatalogTestSummary[]; packages: CatalogPackageSummary[];
 }
 export interface IndustrySummary {
   id: string; slug: string; title: string; icon: string | null;
-  seoTitle: string | null; heroTagline: string | null; testCount: number; packageCount: number;
+  heroTagline: string | null; testCount: number; packageCount: number;
 }
 
 export interface RankedProvider {

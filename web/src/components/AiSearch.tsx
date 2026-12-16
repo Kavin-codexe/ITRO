@@ -43,8 +43,8 @@ export default function AiSearch() {
           <div className="flex items-center gap-2 text-brand-700">
             <div className="rounded-lg bg-brand-50 p-2"><Search className="h-5 w-5" /></div>
             <div>
-              <h2 className="text-lg font-semibold text-ink">Facility finder</h2>
-              <p className="text-sm text-ink-muted">Describe your requirement in plain language. We match facilities and rank them by fit, price and distance.</p>
+              <h2 className="text-lg font-semibold text-ink">Smart Facility Finder</h2>
+              <p className="text-sm text-ink-muted">Instant catalog search matches your requirement against facilities using deterministic filters and ranks by fit, price and distance.</p>
             </div>
           </div>
 

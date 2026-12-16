@@ -12,7 +12,10 @@ const schema = z.object({
   orgName: z.string().optional(),
   email: z.string().email("Enter a valid email"),
   phone: z.string().optional(),
-  password: z.string().min(6, "At least 6 characters"),
+  password: z.string()
+    .min(10, "At least 10 characters")
+    .regex(/[A-Z]/, "Include at least one uppercase letter")
+    .regex(/[0-9]/, "Include at least one number"),
 });
 type FormValues = z.infer<typeof schema>;
 
@@ -38,7 +41,7 @@ export default function Register() {
     <AuthShell
       title="Create your buyer account"
       subtitle="Request quotes and manage engagements across the network."
-      footer={<>Already have an account? <Link to="/login" className="font-medium text-brand-700 hover:underline">Sign in</Link></>}
+      footer={<>Already have an account? <Link to="/login" className="inline-flex min-h-[44px] items-center font-medium text-brand-700 hover:underline">Sign in</Link></>}
     >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         {error && (

@@ -12,3 +12,11 @@ server/prisma/migrations/dev.db*
 web/dist/
 server/uploads/*
 !server/uploads/.gitkeep
+server/public-uploads/*
+!server/public-uploads/.gitkeep
+
+.github/modernize/
+versity-data/
+vgw-data/
+vgw-meta/
+.neon

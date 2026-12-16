@@ -9,11 +9,8 @@ export interface CatalogIndustry {
   slug: string;
   title: string;
   icon: string; // lucide key resolved on the frontend
-  seoTitle: string;
-  seoDescription: string;
   heroTagline: string;
   intro: string;
-  seoKeywords: string[];
   relatedCategories: string[];
   standards: CatalogStandard[];
   commonTests: CatalogTest[];
@@ -54,11 +51,8 @@ export const INDUSTRIES: CatalogIndustry[] = [
     slug: "aerospace-defense",
     title: "Aerospace & Defense",
     icon: "Plane",
-    seoTitle: "Aerospace & Defense Testing & Certification Services",
-    seoDescription: "Book NABL/ISO 17025 accredited aerospace & defense testing labs for AS9100, NADCAP, MIL-STD-810, DO-160, fatigue, tensile & NDT. Get quotes fast.",
     heroTagline: "Accredited aerospace & defense testing, validation and certification, on demand.",
     intro: "Aerospace and defense programs demand rigorous material, environmental, and structural validation to meet airworthiness and mil-spec requirements. Our marketplace connects procurement, R&D, and quality engineers with NABL/ISO 17025 accredited and NADCAP-approved labs for testing, research, and certification.",
-    seoKeywords: ["aerospace material testing services", "NADCAP accredited testing lab", "AS9100 certification testing", "MIL-STD-810 environmental testing", "DO-160 avionics qualification testing", "aerospace fatigue testing ASTM E466", "NABL accredited aerospace lab India", "aerospace NDT inspection services"],
     relatedCategories: ["UTM", "Fatigue", "SEM", "XRD", "CNC", "3D Metal Printer"],
     standards: [
       { code: "AS9100", name: "Aerospace quality management system built on ISO 9001 for the sector" },
@@ -96,11 +90,8 @@ export const INDUSTRIES: CatalogIndustry[] = [
     slug: "automotive-ev",
     title: "Automotive & EV",
     icon: "Car",
-    seoTitle: "Automotive & EV Testing, Validation & Certification Labs",
-    seoDescription: "NABL/ISO 17025 accredited automotive & EV testing labs for battery, EMC, durability & materials. IATF 16949, ISO 26262, AIS-156 compliance. Get quotes.",
     heroTagline: "Accredited automotive & EV testing, validation and certification for OEMs and suppliers.",
     intro: "Connect with NABL and ISO/IEC 17025 accredited labs for automotive and EV research, testing, validation and certification. From EV battery safety and thermal runaway to EMC, durability and materials analysis, source compliant capacity aligned to IATF 16949, ISO 26262 and India's AIS regulations.",
-    seoKeywords: ["EV battery testing lab India", "IATF 16949 certification", "ISO 26262 functional safety testing", "AIS-156 battery safety certification", "automotive EMC testing CISPR 25", "thermal runaway propagation test", "UN R100 battery certification", "EV battery abuse testing"],
     relatedCategories: ["UTM", "Fatigue", "SEM", "XRD", "FTIR", "GC-MS"],
     standards: [
       { code: "IATF 16949", name: "Automotive quality management system for production and service parts suppliers" },
@@ -138,11 +129,8 @@ export const INDUSTRIES: CatalogIndustry[] = [
     slug: "medical-life-sciences",
     title: "Medical & Life Sciences",
     icon: "HeartPulse",
-    seoTitle: "Medical Device Testing & Certification | ISO 13485, 10993",
-    seoDescription: "Book NABL & CDSCO-accredited medical device testing: ISO 10993 biocompatibility, sterilization validation, IEC 60601 safety, EMC & analytical labs for FDA/EU MDR.",
     heroTagline: "Biocompatibility, sterilization, electrical safety & analytical testing for regulatory-ready medical devices.",
     intro: "Access accredited labs for the full medical device validation pathway, from ISO 10993 biocompatibility and sterilization validation to IEC 60601 electrical safety and EMC. Every test is mapped to the standards regulators expect, whether you are filing with CDSCO in India or FDA and EU MDR globally.",
-    seoKeywords: ["medical device testing lab India", "ISO 10993 biocompatibility testing", "sterilization validation ISO 11135 11137", "IEC 60601 electrical safety testing", "CDSCO medical device testing laboratory", "USP 88 biological reactivity testing", "medical device EMC testing", "extractables and leachables testing"],
     relatedCategories: ["SEM", "GC-MS", "FTIR", "UTM", "XRD", "Fatigue"],
     standards: [
       { code: "ISO 13485:2016", name: "Quality management systems for medical devices; basis of FDA QMSR and MDSAP" },
@@ -180,11 +168,8 @@ export const INDUSTRIES: CatalogIndustry[] = [
     slug: "electronics-semiconductors",
     title: "Electronics & Semiconductors",
     icon: "Cpu",
-    seoTitle: "Electronics & Semiconductor Testing & Failure Analysis Labs",
-    seoDescription: "Find accredited electronics & semiconductor testing labs for reliability, failure analysis, PCB cross-section, X-ray, SEM/EDS and JEDEC, IPC & AEC-Q100 tests.",
     heroTagline: "Reliability, failure analysis & certification labs for electronics and semiconductor hardware.",
     intro: "Connect with accredited labs for semiconductor and PCB reliability, failure analysis, and certification. Run JEDEC, IPC, MIL-STD and AEC-Q100 programs backed by SEM/EDS, X-ray, cross-section and thermal-cycling capabilities.",
-    seoKeywords: ["semiconductor failure analysis lab", "PCB cross section analysis", "JEDEC reliability testing", "AEC-Q100 qualification testing", "SEM EDS analysis service", "solderability testing J-STD-002", "X-ray inspection electronics", "NABL accredited electronics testing"],
     relatedCategories: ["SEM", "TEM", "XRD", "FTIR", "UTM", "Fatigue"],
     standards: [
       { code: "JEDEC JESD22", name: "Reliability test methods for semiconductor devices (thermal, mechanical, environmental)" },
@@ -222,11 +207,8 @@ export const INDUSTRIES: CatalogIndustry[] = [
     slug: "energy-power",
     title: "Energy & Power",
     icon: "Zap",
-    seoTitle: "Energy & Power Materials Testing & Certification Labs",
-    seoDescription: "Accredited testing, validation & certification for energy and power: solar PV, wind, transformers, pipelines, batteries. NABL & IEC/ASTM/API standards, India & global.",
     heroTagline: "Testing, validation & certification for power generation, grid, oil & gas, renewables and storage.",
     intro: "Find accredited labs for materials, reliability and QA testing across the energy and power value chain, from solar PV modules and wind turbines to transformers, pipelines and battery storage. Every provider is qualified against real IEC, ASTM, API, ASME and ISO standards.",
-    seoKeywords: ["energy materials testing", "solar PV module testing IEC 61215", "wind turbine testing IEC 61400", "power transformer testing IEC 60076", "pipeline weld inspection NDT", "salt spray corrosion testing ASTM B117", "battery safety testing IEC 62619", "pressure vessel testing ASME BPVC"],
     relatedCategories: ["SEM", "XRD", "UTM", "Fatigue", "FTIR"],
     standards: [
       { code: "IEC 61215", name: "Design qualification and type approval of terrestrial PV modules" },
@@ -264,11 +246,8 @@ export const INDUSTRIES: CatalogIndustry[] = [
     slug: "industrial-manufacturing",
     title: "Industrial & Manufacturing",
     icon: "Factory",
-    seoTitle: "Industrial & Manufacturing Testing & Certification Labs",
-    seoDescription: "Find NABL-accredited labs for CMM metrology, tensile, hardness & material testing. ISO 17025 dimensional, GD&T & QA/QC validation for manufacturing.",
     heroTagline: "Metrology, mechanical testing & certification for manufacturing quality you can prove.",
     intro: "Connect with accredited labs and providers for dimensional metrology, mechanical testing, material verification and prototyping validation across general machinery and heavy equipment. Every result is traceable to ISO/IEC 17025 and NABL-recognized methods.",
-    seoKeywords: ["CMM inspection services", "dimensional metrology lab", "tensile testing services India", "hardness testing lab", "GD&T inspection", "material verification testing", "first article inspection", "manufacturing quality control testing"],
     relatedCategories: ["CNC", "3D Metal Printer", "UTM", "Fatigue", "SEM", "XRD"],
     standards: [
       { code: "ISO 9001", name: "Quality management systems requirements for consistent manufacturing" },
@@ -306,11 +285,8 @@ export const INDUSTRIES: CatalogIndustry[] = [
     slug: "academia-research",
     title: "Academia & Research",
     icon: "GraduationCap",
-    seoTitle: "Academia & Research Testing & Characterization Services",
-    seoDescription: "Book shared access to SEM, TEM, XRD, NMR and more at NABL-accredited central instrumentation facilities. Characterization for research, papers and PhD work.",
     heroTagline: "Shared access to advanced instrumentation for research, publications and PhD work.",
     intro: "Get shared, on-demand access to advanced instrumentation without owning it, from SEM and TEM to XRD, NMR and thermal analysis. Book time at central facilities and NABL-accredited labs to generate publication-grade characterization data.",
-    seoKeywords: ["SEM imaging service for research", "XRD analysis for university", "central instrumentation facility booking", "NMR spectroscopy service India", "TEM analysis for PhD research", "NABL accredited materials characterization lab", "FTIR testing service for research", "thermal analysis TGA DSC service"],
     relatedCategories: ["SEM", "TEM", "XRD", "FTIR", "NMR", "UTM", "Fatigue", "GC-MS", "Rheometer"],
     standards: [
       { code: "ISO/IEC 17025", name: "General requirements for the competence of testing and calibration labs (NABL basis)" },
@@ -348,11 +324,8 @@ export const INDUSTRIES: CatalogIndustry[] = [
     slug: "robotics-drones",
     title: "Robotics & Drones",
     icon: "Bot",
-    seoTitle: "Drone & Robotics Testing, Validation & DGCA Certification",
-    seoDescription: "Book accredited labs for drone & robotics testing: DGCA/QCI type certification, structural, vibration, environmental, battery & EMC validation in India and globally.",
     heroTagline: "Testing, validation & certification for drones and robotics - from DGCA type certification to structural and battery labs.",
     intro: "Bring your UAV or robotics platform from prototype to airworthy with accredited testing, validation, and certification. We connect mechanical, structural, and reliability engineers to NABL labs and QCI-empanelled certification bodies for DGCA drone type certification, environmental and vibration testing, battery safety, and EMC.",
-    seoKeywords: ["drone certification testing India", "DGCA drone type certification", "QCI drone certification scheme", "UAV structural testing lab", "drone vibration testing MIL-STD-810", "drone battery UN 38.3 testing", "UAV EMC testing", "robotics reliability testing services"],
     relatedCategories: ["CNC", "3D Metal Printer", "SEM", "UTM", "Fatigue", "XRD"],
     standards: [
       { code: "CSUAS (DGCA/QCI)", name: "India Certification Scheme for Unmanned Aircraft Systems; DGCA issues type certificate, QCI owns the scheme" },

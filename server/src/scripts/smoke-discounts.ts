@@ -41,8 +41,18 @@ async function main() {
     const services = await prisma.service.findMany({ where: { institutionId: adart.id, pricingMode: "FIXED", isActive: true }, take: 3, select: { id: true, name: true, priceIndustry: true, discountPct: true, category: true } });
     if (services.length < 2) throw new Error("Need 2+ FIXED ADART services");
 
-    const providerToken = signJwt({ id: admin.id, role: admin.role, institutionId: admin.institutionId } as any);
-    const buyerToken = signJwt({ id: buyer.id, role: buyer.role, institutionId: null } as any);
+    const providerToken = signJwt({
+      id: admin.id,
+      role: admin.role,
+      institutionId: admin.institutionId,
+      tokenVersion: admin.authTokenVersion,
+    });
+    const buyerToken = signJwt({
+      id: buyer.id,
+      role: buyer.role,
+      institutionId: null,
+      tokenVersion: buyer.authTokenVersion,
+    });
 
     console.log("\n=== A. PROVIDER SETS UP DISCOUNTS ===");
     // 1) Coupon

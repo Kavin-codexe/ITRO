@@ -6,7 +6,7 @@ import {
 } from "lucide-react";
 import clsx from "clsx";
 import { fetchOrder, uploadOrderDocument } from "@/lib/queries";
-import { post, uploadFile } from "@/lib/api";
+import { post } from "@/lib/api";
 import type { OrderDocument } from "@/lib/types";
 import { orderLabel, money, dateShort, dateTime } from "@/lib/format";
 import OrderTimeline from "@/components/OrderTimeline";
@@ -56,10 +56,10 @@ export default function AdminOrderDetail() {
     onError: (e) => err(e, "Could not upload report."),
   });
   async function handleReportFile(files: FileList | null) {
-    if (!files || files.length === 0) return;
+    if (!id || !files || files.length === 0) return;
     setReportUploading(true);
     try {
-      const { url } = await uploadFile(files[0]);
+      const { url } = await uploadOrderDocument(id, files[0], "REPORT");
       setReportUrl(url);
       toast.push("success", "File uploaded — click Save report to attach it.");
     } catch (e) { err(e, "Upload failed."); }

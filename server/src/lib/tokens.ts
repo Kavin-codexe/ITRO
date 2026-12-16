@@ -8,6 +8,7 @@ export interface JwtPayload {
   id: string;
   role: Role;
   institutionId: string | null;
+  tokenVersion: number;
 }
 
 export function signJwt(payload: JwtPayload): string {

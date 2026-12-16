@@ -1,7 +1,8 @@
 import type { Request, Response, NextFunction } from "express";
 import type { Role } from "@prisma/client";
 import { AppError } from "../http";
-import { verifyJwt } from "../lib/tokens";
+import { verifyJwt, type JwtPayload } from "../lib/tokens";
+import { prisma } from "../db";
 
 export interface AuthUser {
   id: string;
@@ -18,23 +19,46 @@ declare global {
   }
 }
 
-/** Verify the Bearer JWT and attach req.user. */
-export function requireAuth(req: Request, _res: Response, next: NextFunction): void {
-  const header = req.headers.authorization;
-  if (!header || !header.startsWith("Bearer ")) {
+/** Verify the Bearer JWT or session cookie and attach req.user. */
+export async function requireAuth(req: Request, _res: Response, next: NextFunction): Promise<void> {
+  let token: string | undefined;
+
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith("Bearer ")) {
+    token = authHeader.slice("Bearer ".length).trim();
+  }
+
+  if (!token) {
+    const cookie = req.headers.cookie
+      ?.split(";")
+      .map((part) => part.trim())
+      .find((part) => part.startsWith("rix_session="));
+    token = cookie?.slice("rix_session=".length);
+  }
+
+  if (!token) {
     throw new AppError(401, "Authentication required");
   }
-  const token = header.slice("Bearer ".length).trim();
+
+  let payload: JwtPayload;
   try {
-    const payload = verifyJwt(token);
-    req.user = {
-      id: payload.id,
-      role: payload.role,
-      institutionId: payload.institutionId ?? null,
-    };
+    payload = verifyJwt(token);
   } catch {
     throw new AppError(401, "Invalid or expired token");
   }
+
+  const user = await prisma.user.findUnique({
+    where: { id: payload.id },
+    select: { id: true, role: true, institutionId: true, isActive: true, authTokenVersion: true },
+  });
+  if (!user?.isActive || user.authTokenVersion !== payload.tokenVersion) {
+    throw new AppError(401, "Invalid or expired token");
+  }
+  req.user = {
+    id: user.id,
+    role: user.role,
+    institutionId: user.institutionId,
+  };
   next();
 }
 

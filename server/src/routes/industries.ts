@@ -23,7 +23,6 @@ industriesRouter.get("/industries", async (_req, res) => {
   });
   res.json(industries.map((i) => ({
     id: i.id, slug: i.slug, title: i.title, icon: i.icon,
-    seoTitle: i.seoTitle, seoDescription: i.seoDescription,
     heroTagline: i.heroTagline, intro: i.intro,
     testCount: i._count.tests, packageCount: i._count.packages,
   })));
@@ -51,9 +50,8 @@ industriesRouter.get("/industries/:slug", async (req, res) => {
 
   res.json({
     id: industry.id, slug: industry.slug, title: industry.title, icon: industry.icon,
-    seoTitle: industry.seoTitle, seoDescription: industry.seoDescription,
     heroTagline: industry.heroTagline, intro: industry.intro,
-    seoKeywords: industry.seoKeywords, relatedCategories: industry.relatedCategories,
+    relatedCategories: industry.relatedCategories,
     faq: industry.faq,
     standards: industry.standards.map((s) => ({ code: s.code, name: s.name })),
     tests: industry.tests.map((t) => ({
@@ -144,7 +142,7 @@ industriesRouter.get("/technologies/:slug", async (req, res) => {
   const tech = await prisma.technology.findUnique({ where: { slug: req.params.slug } });
   if (!tech) throw new AppError(404, "Technology not found");
   const cats = tech.categories;
-  const publishedInst = { facility: { institution: { isPublished: true, onExchange: true } } };
+  const publishedInst = { facility: { institution: { isApproved: true, isPublished: true, onExchange: true } } };
 
   const [tests, instruments, serviceCount] = await Promise.all([
     prisma.testDefinition.findMany({
@@ -164,7 +162,7 @@ industriesRouter.get("/technologies/:slug", async (req, res) => {
         facility: { select: { id: true, name: true, institution: { select: { id: true, name: true, slug: true, city: true, state: true } } } },
       },
     }),
-    prisma.service.count({ where: { isActive: true, category: { in: cats }, institution: { isPublished: true, onExchange: true } } }),
+    prisma.service.count({ where: { isActive: true, category: { in: cats }, institution: { isApproved: true, isPublished: true, onExchange: true } } }),
   ]);
 
   // Distinct facilities hosting these instruments.

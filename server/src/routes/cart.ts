@@ -1,8 +1,14 @@
 import { Router } from "express";
+import multer from "multer";
+import path from "node:path";
+import crypto from "node:crypto";
 import { z } from "zod";
 import { prisma } from "../db";
 import { AppError } from "../http";
 import { requireAuth, requireRole, currentUser } from "../middleware/auth";
+import { hasPdfSignature, hasImageSignature, pendingUploadFilename, pendingUploadKey, privateUploadKeyFromReference } from "../lib/uploads";
+import { secureOrderFileUrls } from "../controllers/orderDocuments";
+import { privateObjectExists, privateObjectReference, putObject } from "../lib/storage";
 import { generateOrderCode, generateBasketCode } from "../lib/tokens";
 import { resolveFee, computeBreakdown, discountedBase } from "../lib/pricing";
 import { reserveForOrder } from "../lib/scheduling";
@@ -66,6 +72,51 @@ async function cartSampleRequirements(cart: NonNullable<Awaited<ReturnType<typeo
 
 // Every cart endpoint is buyer-scoped (applied per-route: this router is mounted at "/").
 const buyerOnly = [requireAuth, requireRole("INDUSTRY_BUYER")] as const;
+const INTAKE_FILE_MIMES = new Set([
+  "application/pdf",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.ms-excel",
+  "text/plain",
+  "text/csv",
+]);
+const CAD_EXTENSIONS = new Set([
+  ".3mf", ".dxf", ".dwg", ".glb", ".gltf", ".iges", ".igs", ".obj", ".step", ".stl", ".stp",
+]);
+const intakeFileUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 15 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const extension = path.extname(file.originalname).toLowerCase();
+    if (file.mimetype.startsWith("image/") || INTAKE_FILE_MIMES.has(file.mimetype) || CAD_EXTENSIONS.has(extension)) {
+      cb(null, true);
+    } else {
+      cb(new AppError(400, "Only image, PDF, Word, Excel, text or supported CAD files are allowed"));
+    }
+  },
+});
+
+cartRouter.post("/cart/intake-files", ...buyerOnly, intakeFileUpload.single("file"), async (req, res) => {
+  if (!req.file) throw new AppError(400, "No file uploaded (field name must be 'file')");
+  if (req.file.mimetype === "application/pdf" && !hasPdfSignature(req.file.buffer)) {
+    throw new AppError(400, "The uploaded file is not a valid PDF");
+  }
+  if (req.file.mimetype.startsWith("image/") && !hasImageSignature(req.file.buffer, req.file.mimetype)) {
+    throw new AppError(400, "The uploaded file is not a valid image");
+  }
+  const originalExtension = path.extname(req.file.originalname).toLowerCase();
+  const extension = /^\.[a-z0-9]{1,32}$/.test(originalExtension) ? originalExtension : ".bin";
+  const filename = `${crypto.randomBytes(16).toString("hex")}${extension}`;
+  const key = pendingUploadKey(currentUser(req).id, filename);
+  await putObject({
+    visibility: "private",
+    key,
+    body: req.file.buffer,
+    contentType: req.file.mimetype,
+  });
+  res.status(201).json({ url: privateObjectReference(key) });
+});
 
 // GET /cart — the buyer's OPEN order + its lines (or an empty shell)
 cartRouter.get("/cart", ...buyerOnly, async (req, res) => {
@@ -435,11 +486,20 @@ cartRouter.post("/cart/checkout", ...buyerOnly, async (req, res) => {
     const forms = ((line.service.intakeForms as any[]) ?? []);
     if (!forms.length) continue;
     const submitted = body.intakeAnswers?.[line.id] ?? {};
-    const answers = forms.map((fm: any) => {
+    const answers: { name: string; type: string; answer: string; required: boolean }[] = [];
+    for (const fm of forms) {
       const answer = String(submitted[fm.name] ?? "").trim();
       if (fm.required && !answer) throw new AppError(400, `"${line.service.name}": please provide "${fm.name}" before checkout.`);
-      return { name: fm.name, type: (fm.type as string) ?? "TEXT", answer, required: !!fm.required };
-    });
+      const type = (fm.type as string) ?? "TEXT";
+      if (type === "FILE" && answer) {
+        const filename = pendingUploadFilename(answer);
+        const key = privateUploadKeyFromReference(answer, u.id);
+        if (!filename || !key || key !== pendingUploadKey(u.id, filename) || !await privateObjectExists(key)) {
+          throw new AppError(400, `"${line.service.name}": upload a valid file for "${fm.name}".`);
+        }
+      }
+      answers.push({ name: fm.name, type, answer, required: !!fm.required });
+    }
     intakeByLine.set(line.id, answers);
   }
 
@@ -555,5 +615,8 @@ cartRouter.post("/cart/checkout", ...buyerOnly, async (req, res) => {
   await prisma.auditLog.create({
     data: { userId: u.id, action: "checkout", entity: "Order", entityId: cart.id, meta: { lines: cart.lines.length } },
   });
-  res.json(result);
+  res.json({
+    ...result,
+    lines: result.lines.map(secureOrderFileUrls),
+  });
 });

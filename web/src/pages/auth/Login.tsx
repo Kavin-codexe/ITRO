@@ -38,7 +38,7 @@ export default function Login() {
     <AuthShell
       title="Sign in"
       subtitle="Access your workspace on the exchange."
-      footer={<>New buyer? <Link to="/register" className="font-medium text-brand-700 hover:underline">Create an account</Link></>}
+      footer={<>New buyer? <Link to="/register" className="inline-flex min-h-[44px] items-center font-medium text-brand-700 hover:underline">Create an account</Link></>}
     >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         {error && (
@@ -52,12 +52,17 @@ export default function Login() {
         <Field label="Password" error={errors.password?.message}>
           <Input type="password" autoComplete="current-password" placeholder="••••••••" {...register("password")} />
         </Field>
+        <div className="-mt-2 text-right">
+          <Link to="/forgot-password" className="inline-flex min-h-[44px] items-center text-sm font-medium text-brand-700 hover:underline">
+            Forgot password?
+          </Link>
+        </div>
         <Button type="submit" className="w-full" loading={isSubmitting}>Sign in</Button>
       </form>
 
       <div className="mt-6 rounded-lg border border-surface-border bg-surface-subtle p-3 text-xs text-ink-muted">
         <p className="font-semibold text-ink-soft">Demo logins</p>
-        <p className="mt-1">Use the seeded accounts from your environment. Each role (buyer, lab manager, operator, platform admin) routes to its own workspace after sign-in.</p>
+        <p className="mt-1">Development demo accounts require explicit opt-in seeding. Use the password configured for your environment; each role routes to its own workspace after sign-in.</p>
       </div>
     </AuthShell>
   );

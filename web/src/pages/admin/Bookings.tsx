@@ -38,7 +38,7 @@ export default function AdminBookings() {
 
   return (
     <div>
-      <PageHeader title="Bookings" subtitle="Instrument booking requests and schedule." />
+      <PageHeader title="Machine Reservations" subtitle="Instrument time reservations and schedule." />
 
       <Card>
         <div className="flex items-center justify-between border-b border-surface-border px-5 py-3">
@@ -57,7 +57,7 @@ export default function AdminBookings() {
           <ErrorState error={error} />
         ) : bookings.length === 0 ? (
           <CardBody>
-            <EmptyState icon={<CalendarCheck className="h-6 w-6" />} title="No bookings" description="Instrument bookings will appear here." />
+            <EmptyState icon={<CalendarCheck className="h-6 w-6" />} title="No reservations" description="Instrument reservations will appear here." />
           </CardBody>
         ) : (
           <Table>

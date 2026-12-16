@@ -7,7 +7,6 @@ import {
   FileText, ListChecks, Beaker, Zap, IndianRupee, TrendingDown, Layers, Wrench, Package,
 } from "lucide-react";
 import { fetchTestDetail, type Strategy, type RankedProvider } from "@/lib/catalog";
-import { useSeo } from "@/lib/useSeo";
 import { money } from "@/lib/format";
 import { LoadingBlock, ErrorState } from "@/components/ui";
 import AddToOrderButton from "@/components/AddToOrderButton";
@@ -73,12 +72,6 @@ export default function TestDetail() {
     retry: false,
   });
   const t = q.data;
-
-  useSeo({
-    title: t ? `${t.name} - Testing & Providers | ITRO` : "Test | ITRO",
-    description: t?.summary ?? undefined,
-    canonicalPath: `/tests/${slug}`,
-  });
 
   if (q.isLoading && !t) return <div className="mx-auto max-w-7xl px-4 py-16"><LoadingBlock /></div>;
   if (q.isError) {

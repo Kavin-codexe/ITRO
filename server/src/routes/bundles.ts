@@ -143,7 +143,7 @@ bundlesRouter.get("/bundles/lab/:slug", async (req, res) => {
 // GET /bundles/browse?industry=slug — all active bundles across published labs (exchange)
 bundlesRouter.get("/bundles/browse", async (req, res) => {
   const industrySlug = typeof req.query.industry === "string" ? req.query.industry : undefined;
-  const where: any = { isActive: true, institution: { isPublished: true, onExchange: true } };
+  const where: any = { isActive: true, institution: { isApproved: true, isPublished: true, onExchange: true } };
   if (industrySlug) where.industry = { slug: industrySlug };
   const bundles = await prisma.serviceBundle.findMany({ where, orderBy: { createdAt: "desc" }, take: 60, include: bundleInclude });
   const out = await Promise.all(bundles.map(async (b) => ({

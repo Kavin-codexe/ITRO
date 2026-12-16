@@ -50,7 +50,7 @@ export default function OperatorQueue() {
 
   return (
     <div>
-      <PageHeader title="Work Queue" subtitle="Samples to process and today's bookings." />
+      <PageHeader title="Work Queue" subtitle="Samples to process and today's machine reservations." />
 
       {isLoading ? (
         <LoadingBlock />
@@ -96,15 +96,15 @@ export default function OperatorQueue() {
             )}
           </Card>
 
-          {/* Bookings */}
+          {/* Machine reservations */}
           <Card>
             <div className="flex items-center gap-2 border-b border-surface-border px-5 py-4">
               <CalendarClock className="h-[18px] w-[18px] text-brand-600" />
-              <h2 className="font-semibold text-ink">Today's bookings</h2>
+              <h2 className="font-semibold text-ink">Today's reservations</h2>
               <span className="badge-brand ml-1">{bookings.length}</span>
             </div>
             {bookings.length === 0 ? (
-              <CardBody><EmptyState icon={<CalendarClock className="h-6 w-6" />} title="No bookings today" /></CardBody>
+              <CardBody><EmptyState icon={<CalendarClock className="h-6 w-6" />} title="No reservations today" /></CardBody>
             ) : (
               <Table>
                 <thead>

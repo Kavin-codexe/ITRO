@@ -8,6 +8,56 @@ export const prisma =
     log: process.env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
   });
 
+export interface DatabaseProbe {
+  connected: boolean;
+  code?: string;
+}
+
+function databaseErrorCode(error: unknown): string | undefined {
+  if (error && typeof error === "object" && "code" in error && typeof error.code === "string") {
+    return error.code;
+  }
+
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  if (/Can't reach database server|ECONNREFUSED|ECONNRESET/i.test(message)) return "P1001";
+  if (/Authentication failed/i.test(message)) return "P1000";
+  if (/database .* does not exist/i.test(message)) return "P1003";
+  if (/server has closed the connection/i.test(message)) return "P1017";
+  if (/invalid database url/i.test(message)) return "P1013";
+  return undefined;
+}
+
+export async function probeDatabase(): Promise<DatabaseProbe> {
+  try {
+    await prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT 1`;
+      },
+      { maxWait: 1_000, timeout: 2_000 },
+    );
+    return { connected: true };
+  } catch (error) {
+    return { connected: false, code: databaseErrorCode(error) };
+  }
+}
+
+export function databaseFailureReason(code?: string): string {
+  switch (code) {
+    case "P1000":
+      return "The database rejected the configured credentials.";
+    case "P1001":
+      return "The database server could not be reached. Check its address, port, firewall, and availability.";
+    case "P1003":
+      return "The configured database does not exist.";
+    case "P1013":
+      return "The database URL is malformed. Check its format and URL-encode special characters in credentials.";
+    case "P1017":
+      return "The database server closed the connection.";
+    default:
+      return "The database query failed. Check the API logs and database configuration.";
+  }
+}
+
 // The shared remote Postgres closes idle sessions (idle_session_timeout, SqlState
 // 57P05). Prisma's pool can then hand a request a dead connection, which fails with
 // "Can't reach database server" / P1001 / P1017 on the FIRST use — a spurious error

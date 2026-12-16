@@ -125,7 +125,7 @@ servicesRouter.get("/:id/similar", async (req, res) => {
     where: {
       category: service.category,
       isActive: true,
-      institution: { isPublished: true, onExchange: true },
+      institution: { isApproved: true, isPublished: true, onExchange: true },
     },
     include: {
       institution: {
@@ -266,7 +266,13 @@ servicesRouter.get("/:id", async (req, res) => {
       instrument: { include: { facility: true } },
     },
   });
-  if (!service) throw new AppError(404, "Service not found");
+  if (
+    !service ||
+    !service.isActive ||
+    !service.institution.isApproved ||
+    !service.institution.isPublished ||
+    !service.institution.onExchange
+  ) throw new AppError(404, "Service not found");
 
   const rating = await ratingForService(service.id);
   const certs = certifications(service, service.institution);

@@ -63,7 +63,9 @@ institutionsRouter.get("/:slug", async (req, res) => {
       },
     },
   });
-  if (!inst) throw new AppError(404, "Institution not found");
+  if (!inst || !inst.isApproved || !inst.isPublished || !inst.onExchange) {
+    throw new AppError(404, "Institution not found");
+  }
 
   const events = inst.events.map((ev) => {
     const registeredCount = ev._count.registrations;

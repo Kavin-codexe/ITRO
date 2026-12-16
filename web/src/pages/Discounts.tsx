@@ -127,11 +127,11 @@ export default function Discounts() {
         <CardBody>
           <h2 className="section-title mb-1 flex items-center gap-2"><Gift className="h-4 w-4 text-brand-600" /> Issue wallet credit to a buyer</h2>
           <p className="mb-3 text-sm text-ink-muted">Credits are applied automatically at the buyer's next checkout.</p>
-          <div className="grid gap-3 sm:grid-cols-[1fr_140px_1fr_auto] sm:items-end">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(220px,1.25fr)_140px_minmax(220px,1fr)_112px] lg:items-end">
             <Field label="Buyer email"><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="buyer@company.com" /></Field>
-            <Field label="Amount (₹)"><Input type="number" min={1} value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+            <Field label="Amount (₹)"><Input type="number" min={1} step={1} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="1000" /></Field>
             <Field label="Reason" hint="Optional"><Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Goodwill / delay compensation" /></Field>
-            <Button loading={issue.isPending} disabled={!email || !amount} onClick={() => issue.mutate()}><Wallet className="h-4 w-4" /> Issue</Button>
+            <Button className="w-full lg:mb-0" loading={issue.isPending} disabled={!email.trim() || Number(amount) <= 0} onClick={() => issue.mutate()}><Wallet className="h-4 w-4" /> Issue</Button>
           </div>
 
           {(issued ?? []).length > 0 && (

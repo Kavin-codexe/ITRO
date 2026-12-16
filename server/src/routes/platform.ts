@@ -7,6 +7,8 @@ import { getGlobalSetting } from "../lib/pricing";
 import { hashPassword } from "../lib/tokens";
 import { quotePackage } from "../lib/routing";
 import { getIntegrationConfig } from "../lib/integrations";
+import { secureOrderFileUrls } from "../controllers/orderDocuments";
+import { encryptSecret } from "../lib/secretEncryption";
 
 export const platformRouter = Router();
 
@@ -36,6 +38,7 @@ platformRouter.get("/integrations", async (_req, res) => {
   const c = await getIntegrationConfig();
   res.json({
     razorpayEnabled: c.razorpayEnabled, razorpayKeyId: c.razorpayKeyId ?? "", hasRazorpaySecret: !!c.razorpayKeySecret,
+    hasRazorpayWebhookSecret: !!c.razorpayWebhookSecret,
     emailEnabled: c.emailEnabled, smtpHost: c.smtpHost ?? "", smtpPort: c.smtpPort ?? 587, smtpUser: c.smtpUser ?? "", emailFrom: c.emailFrom ?? "", hasSmtpPass: !!c.smtpPass,
     whatsappEnabled: c.whatsappEnabled, twilioSid: c.twilioSid ?? "", twilioFrom: c.twilioFrom ?? "", hasTwilioToken: !!c.twilioToken,
   });
@@ -45,6 +48,7 @@ const integrationsSchema = z.object({
   razorpayEnabled: z.boolean().optional(),
   razorpayKeyId: z.string().optional(),
   razorpayKeySecret: z.string().optional(),
+  razorpayWebhookSecret: z.string().optional(),
   emailEnabled: z.boolean().optional(),
   smtpHost: z.string().optional(), smtpPort: z.number().int().optional().nullable(), smtpUser: z.string().optional(), smtpPass: z.string().optional(), emailFrom: z.string().optional(),
   whatsappEnabled: z.boolean().optional(),
@@ -57,9 +61,10 @@ platformRouter.patch("/integrations", async (req, res) => {
   const nonSecret: (keyof typeof b)[] = ["razorpayEnabled", "razorpayKeyId", "emailEnabled", "smtpHost", "smtpPort", "smtpUser", "emailFrom", "whatsappEnabled", "twilioSid", "twilioFrom"];
   for (const k of nonSecret) if (b[k] !== undefined) data[k] = b[k] === "" ? null : b[k];
   // Secrets: only overwrite when a non-empty value is provided (blank keeps the stored value).
-  if (b.razorpayKeySecret) data.razorpayKeySecret = b.razorpayKeySecret;
-  if (b.smtpPass) data.smtpPass = b.smtpPass;
-  if (b.twilioToken) data.twilioToken = b.twilioToken;
+  if (b.razorpayKeySecret) data.razorpayKeySecret = encryptSecret(b.razorpayKeySecret);
+  if (b.razorpayWebhookSecret) data.razorpayWebhookSecret = encryptSecret(b.razorpayWebhookSecret);
+  if (b.smtpPass) data.smtpPass = encryptSecret(b.smtpPass);
+  if (b.twilioToken) data.twilioToken = encryptSecret(b.twilioToken);
   await prisma.platformSetting.upsert({ where: { id: "global" }, update: data, create: { id: "global", ...data } });
   await prisma.auditLog.create({ data: { userId: u.id, action: "update", entity: "Integrations", entityId: "global" } });
   res.json({ ok: true });
@@ -172,6 +177,38 @@ platformRouter.get("/providers", async (req, res) => {
   res.json({ data });
 });
 
+const providerApprovalSchema = z.object({
+  approved: z.boolean(),
+  published: z.boolean().optional(),
+  onExchange: z.boolean().optional(),
+});
+
+// PATCH /platform/providers/:id/approval — verify and publish provider listings
+platformRouter.patch("/providers/:id/approval", async (req, res) => {
+  const u = currentUser(req);
+  const body = providerApprovalSchema.parse(req.body);
+  const institution = await prisma.institution.findUnique({ where: { id: req.params.id } });
+  if (!institution) throw new AppError(404, "Provider not found");
+
+  const updated = await prisma.institution.update({
+    where: { id: institution.id },
+    data: {
+      isApproved: body.approved,
+      isPublished: body.approved ? (body.published ?? institution.isPublished) : false,
+      onExchange: body.approved ? (body.onExchange ?? institution.onExchange) : false,
+    },
+  });
+  await prisma.auditLog.create({
+    data: {
+      userId: u.id,
+      action: body.approved ? "approve-provider" : "reject-provider",
+      entity: "Institution",
+      entityId: institution.id,
+    },
+  });
+  res.json(updated);
+});
+
 // GET /platform/providers/:id — Provider 360
 platformRouter.get("/providers/:id", async (req, res) => {
   const id = req.params.id;
@@ -250,7 +287,7 @@ platformRouter.get("/providers/:id", async (req, res) => {
     services: inst.services,
     users: inst.users,
     experts: inst.experts,
-    recentOrders,
+    recentOrders: recentOrders.map(secureOrderFileUrls),
     stats: {
       revenue: revenueAgg._sum.total ?? 0,
       paidInvoices: revenueAgg._count._all,
@@ -395,7 +432,7 @@ platformRouter.get("/buyers/:id", async (req, res) => {
 
   res.json({
     buyer,
-    orders,
+    orders: orders.map(secureOrderFileUrls),
     invoices,
     stats: {
       totalOrders: orders.length,
@@ -462,7 +499,7 @@ platformRouter.get("/orders", async (req, res) => {
     prisma.serviceOrder.count({ where }),
   ]);
 
-  res.json(pageResult(data, total, p));
+  res.json(pageResult(data.map(secureOrderFileUrls), total, p));
 });
 
 // GET /platform/orders/:id — full order incl events timeline
@@ -482,7 +519,7 @@ platformRouter.get("/orders/:id", async (req, res) => {
     },
   });
   if (!order) throw new AppError(404, "Order not found");
-  res.json(order);
+  res.json(secureOrderFileUrls(order));
 });
 
 // ------------------------------------------------------------------

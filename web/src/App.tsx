@@ -1,89 +1,98 @@
+import { lazy, Suspense } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 
 import PublicLayout from "@/components/layouts/PublicLayout";
-import AppLayout from "@/components/layouts/AppLayout";
-import AdminLayout from "@/components/layouts/AdminLayout";
-import OperatorLayout from "@/components/layouts/OperatorLayout";
-import PlatformLayout from "@/components/layouts/PlatformLayout";
 import ProtectedRoute from "@/components/layouts/ProtectedRoute";
 
-// Public
-import Landing from "@/pages/public/Landing";
-import Exchange from "@/pages/public/Exchange";
-import SearchResults from "@/pages/public/SearchResults";
-import Industry from "@/pages/public/Industry";
-import Technology from "@/pages/public/Technology";
-import TestDetail from "@/pages/public/TestDetail";
-import PackageDetail from "@/pages/public/PackageDetail";
-import BundleDetail from "@/pages/public/BundleDetail";
-import Packages from "@/pages/public/Packages";
-import ServiceDetail from "@/pages/public/ServiceDetail";
-import Equipment from "@/pages/public/Equipment";
-import InstrumentProfile from "@/pages/public/InstrumentProfile";
-import InstitutionProfile from "@/pages/public/InstitutionProfile";
-import FacilityDetail from "@/pages/public/FacilityDetail";
-import Events from "@/pages/public/Events";
-import EventDetail from "@/pages/public/EventDetail";
-import Providers from "@/pages/public/Providers";
-import Experts from "@/pages/public/Experts";
-import ExpertProfile from "@/pages/public/ExpertProfile";
+const Landing = lazy(() => import("@/pages/public/Landing"));
+const Exchange = lazy(() => import("@/pages/public/Exchange"));
+const SearchResults = lazy(() => import("@/pages/public/SearchResults"));
+const Industry = lazy(() => import("@/pages/public/Industry"));
+const Technology = lazy(() => import("@/pages/public/Technology"));
+const TestDetail = lazy(() => import("@/pages/public/TestDetail"));
+const PackageDetail = lazy(() => import("@/pages/public/PackageDetail"));
+const BundleDetail = lazy(() => import("@/pages/public/BundleDetail"));
+const Packages = lazy(() => import("@/pages/public/Packages"));
+const ServiceDetail = lazy(() => import("@/pages/public/ServiceDetail"));
+const Equipment = lazy(() => import("@/pages/public/Equipment"));
+const InstrumentProfile = lazy(() => import("@/pages/public/InstrumentProfile"));
+const InstitutionProfile = lazy(() => import("@/pages/public/InstitutionProfile"));
+const FacilityDetail = lazy(() => import("@/pages/public/FacilityDetail"));
+const Events = lazy(() => import("@/pages/public/Events"));
+const EventDetail = lazy(() => import("@/pages/public/EventDetail"));
+const Providers = lazy(() => import("@/pages/public/Providers"));
+const Experts = lazy(() => import("@/pages/public/Experts"));
+const ExpertProfile = lazy(() => import("@/pages/public/ExpertProfile"));
+const Terms = lazy(() => import("@/pages/public/Terms"));
+const Privacy = lazy(() => import("@/pages/public/Privacy"));
+const Support = lazy(() => import("@/pages/public/Support"));
 
-// Auth
-import Login from "@/pages/auth/Login";
-import Register from "@/pages/auth/Register";
-import RegisterProvider from "@/pages/auth/RegisterProvider";
+const Login = lazy(() => import("@/pages/auth/Login"));
+const Register = lazy(() => import("@/pages/auth/Register"));
+const RegisterProvider = lazy(() => import("@/pages/auth/RegisterProvider"));
+const ForgotPassword = lazy(() => import("@/pages/auth/ForgotPassword"));
+const ResetPassword = lazy(() => import("@/pages/auth/ResetPassword"));
 
-// Buyer
-import BuyerDashboard from "@/pages/buyer/Dashboard";
-import BuyerOrders from "@/pages/buyer/Orders";
-import BuyerOrderDetail from "@/pages/buyer/OrderDetail";
-import RequestQuote from "@/pages/buyer/RequestQuote";
-import BuyerInvoices from "@/pages/buyer/Invoices";
-import BuyerExchange from "@/pages/buyer/BrowseExchange";
-import BuyerCart from "@/pages/buyer/Cart";
+const AppLayout = lazy(() => import("@/components/layouts/AppLayout"));
+const BuyerDashboard = lazy(() => import("@/pages/buyer/Dashboard"));
+const BuyerOrders = lazy(() => import("@/pages/buyer/Orders"));
+const BuyerOrderDetail = lazy(() => import("@/pages/buyer/OrderDetail"));
+const RequestQuote = lazy(() => import("@/pages/buyer/RequestQuote"));
+const BuyerInvoices = lazy(() => import("@/pages/buyer/Invoices"));
+const BuyerCart = lazy(() => import("@/pages/buyer/Cart"));
+const FacultyBookings = lazy(() => import("@/pages/faculty/Bookings"));
 
-// Admin
-import AdminDashboard from "@/pages/admin/Dashboard";
-import AdminAnalytics from "@/pages/admin/Analytics";
-import AdminFacilities from "@/pages/admin/Facilities";
-import AdminInstruments from "@/pages/admin/Instruments";
-import AdminInstrumentDetail from "@/pages/admin/InstrumentDetail";
-import AdminServices from "@/pages/admin/Services";
-import AdminServiceDetail from "@/pages/admin/ServiceDetail";
-import AdminExperts from "@/pages/admin/Experts";
-import AdminCatalog from "@/pages/admin/Catalog";
-import AdminOrders from "@/pages/admin/Orders";
-import AdminOrderDetail from "@/pages/admin/OrderDetail";
-import AdminBookings from "@/pages/admin/Bookings";
-import AdminInvoices from "@/pages/admin/Invoices";
-import AdminUsers from "@/pages/admin/Users";
-import AdminSettings from "@/pages/admin/Settings";
-import AdminQueue from "@/pages/operator/Queue";
+const AdminLayout = lazy(() => import("@/components/layouts/AdminLayout"));
+const AdminDashboard = lazy(() => import("@/pages/admin/Dashboard"));
+const AdminAnalytics = lazy(() => import("@/pages/admin/Analytics"));
+const AdminFacilities = lazy(() => import("@/pages/admin/Facilities"));
+const AdminInstruments = lazy(() => import("@/pages/admin/Instruments"));
+const AdminInstrumentDetail = lazy(() => import("@/pages/admin/InstrumentDetail"));
+const AdminServices = lazy(() => import("@/pages/admin/Services"));
+const AdminServiceDetail = lazy(() => import("@/pages/admin/ServiceDetail"));
+const AdminExperts = lazy(() => import("@/pages/admin/Experts"));
+const AdminCatalog = lazy(() => import("@/pages/admin/Catalog"));
+const AdminOrders = lazy(() => import("@/pages/admin/Orders"));
+const AdminOrderDetail = lazy(() => import("@/pages/admin/OrderDetail"));
+const AdminBookings = lazy(() => import("@/pages/admin/Bookings"));
+const AdminInvoices = lazy(() => import("@/pages/admin/Invoices"));
+const AdminUsers = lazy(() => import("@/pages/admin/Users"));
+const AdminSettings = lazy(() => import("@/pages/admin/Settings"));
+const AdminQueue = lazy(() => import("@/pages/operator/Queue"));
+const Discounts = lazy(() => import("@/pages/Discounts"));
+const AdminBundles = lazy(() => import("@/pages/admin/Bundles"));
+const AdminEvents = lazy(() => import("@/pages/admin/Events"));
 
-// Operator
-import OperatorQueue from "@/pages/operator/Queue";
+const OperatorLayout = lazy(() => import("@/components/layouts/OperatorLayout"));
+const OperatorQueue = lazy(() => import("@/pages/operator/Queue"));
 
-// Platform
-import PlatformDashboard from "@/pages/platform/Dashboard";
-import PlatformProviders from "@/pages/platform/Providers";
-import PlatformProviderDetail from "@/pages/platform/ProviderDetail";
-import PlatformBuyers from "@/pages/platform/Buyers";
-import PlatformBuyerDetail from "@/pages/platform/BuyerDetail";
-import PlatformOrders from "@/pages/platform/Orders";
-import PlatformOrderDetail from "@/pages/platform/OrderDetail";
-import PlatformSettlements from "@/pages/platform/Settlements";
-import PlatformFeeSettings from "@/pages/platform/FeeSettings";
-import PlatformCatalog from "@/pages/platform/Catalog";
-import PlatformTestDetail from "@/pages/platform/TestDetail";
-import PlatformPackageDetail from "@/pages/platform/PackageDetail";
-import PlatformIntegrations from "@/pages/platform/Integrations";
-import Discounts from "@/pages/Discounts";
-import AdminBundles from "@/pages/admin/Bundles";
-import AdminEvents from "@/pages/admin/Events";
+const PlatformLayout = lazy(() => import("@/components/layouts/PlatformLayout"));
+const PlatformDashboard = lazy(() => import("@/pages/platform/Dashboard"));
+const PlatformProviders = lazy(() => import("@/pages/platform/Providers"));
+const PlatformProviderDetail = lazy(() => import("@/pages/platform/ProviderDetail"));
+const PlatformBuyers = lazy(() => import("@/pages/platform/Buyers"));
+const PlatformBuyerDetail = lazy(() => import("@/pages/platform/BuyerDetail"));
+const PlatformOrders = lazy(() => import("@/pages/platform/Orders"));
+const PlatformOrderDetail = lazy(() => import("@/pages/platform/OrderDetail"));
+const PlatformSettlements = lazy(() => import("@/pages/platform/Settlements"));
+const PlatformFeeSettings = lazy(() => import("@/pages/platform/FeeSettings"));
+const PlatformCatalog = lazy(() => import("@/pages/platform/Catalog"));
+const PlatformTestDetail = lazy(() => import("@/pages/platform/TestDetail"));
+const PlatformPackageDetail = lazy(() => import("@/pages/platform/PackageDetail"));
+const PlatformIntegrations = lazy(() => import("@/pages/platform/Integrations"));
+
+function RouteLoadingFallback() {
+  return (
+    <div className="flex min-h-[40vh] items-center justify-center" role="status" aria-live="polite">
+      <span className="text-sm text-slate-500">Loading...</span>
+    </div>
+  );
+}
 
 export default function App() {
   return (
-    <Routes>
+    <Suspense fallback={<RouteLoadingFallback />}>
+      <Routes>
       {/* ---------- Public ---------- */}
       <Route element={<PublicLayout />}>
         <Route path="/" element={<Landing />} />
@@ -105,6 +114,9 @@ export default function App() {
         <Route path="/facilities/:id" element={<FacilityDetail />} />
         <Route path="/events" element={<Events />} />
         <Route path="/events/:slug" element={<EventDetail />} />
+        <Route path="/terms" element={<Terms />} />
+        <Route path="/privacy" element={<Privacy />} />
+        <Route path="/support" element={<Support />} />
         {/* Cart lives in the public shell — one continuous shopping flow. Requires
             login to hold items (the page prompts sign-in); checkout stays protected. */}
         <Route path="/cart" element={<BuyerCart />} />
@@ -114,6 +126,18 @@ export default function App() {
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
       <Route path="/register-provider" element={<RegisterProvider />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/reset-password" element={<ResetPassword />} />
+
+      {/* ---------- Faculty / researcher bookings ---------- */}
+      <Route
+        path="/bookings"
+        element={
+          <ProtectedRoute roles={["FACULTY", "RESEARCHER"]}>
+            <FacultyBookings />
+          </ProtectedRoute>
+        }
+      />
 
       {/* ---------- Buyer ---------- */}
       <Route
@@ -204,6 +228,7 @@ export default function App() {
 
       {/* ---------- Fallback ---------- */}
       <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+      </Routes>
+    </Suspense>
   );
 }

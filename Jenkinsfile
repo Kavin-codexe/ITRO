@@ -1,14 +1,3 @@
-// ITRO — Jenkins Pipeline
-// Build with Parameters: COMMIT_ID / BRANCH, ENVIRONMENT, BUILD_OPTION, RUN_SONARQUBE
-//
-// Assumptions you should verify/adjust before first run (search "ADJUST ME"):
-//   - Jenkins agent's default SSH key (~/.ssh/id_ed25519 or similar) already has
-//     access to ubuntu@34.100.132.196 and its public key is authorized on that host
-//   - Repo is deployed under a per-environment path on the target server
-//   - PM2 process names are per-environment (e.g. itro-api-dev, itro-api-stage, itro-api-prod)
-//   - nginx already has server blocks per environment/domain (see DEPLOYMENT.md)
-//   - Node 20 LTS is available on both the Jenkins agent and the deploy target
-
 pipeline {
     agent any
 
@@ -16,49 +5,56 @@ pipeline {
         string(
             name: 'COMMIT_ID',
             defaultValue: '',
-            description: 'Optional Commit ID (overrides BRANCH if set)'
+            description: 'Optional commit ID (overrides BRANCH)'
         )
         choice(
             name: 'BRANCH',
             choices: ['development', 'main'],
-            description: 'Git Branch (used only if COMMIT_ID is empty)'
+            description: 'Branch to release when COMMIT_ID is empty'
         )
-        choice(
-            name: 'ENVIRONMENT',
-            choices: ['production'],
-            description: 'Target environment'
+        string(
+            name: 'STAGING_DEPLOY_HOST',
+            defaultValue: '',
+            description: 'Required staging SSH host (for example stage-api.example.com)'
         )
-        choice(
-            name: 'BUILD_OPTION',
-            choices: ['frontend', 'backend', 'both', 'sonarqube'],
-            description: 'What to build/deploy'
+        string(
+            name: 'STAGING_SSH_USER',
+            defaultValue: 'ubuntu',
+            description: 'SSH user for the staging host'
+        )
+        string(
+            name: 'STAGING_DEPLOY_PATH',
+            defaultValue: '',
+            description: 'Required absolute deployment path on the staging host'
+        )
+        string(
+            name: 'STAGING_PM2_APP_NAME',
+            defaultValue: '',
+            description: 'Required PM2 process name for the staging API'
+        )
+        string(
+            name: 'STAGING_API_URL',
+            defaultValue: '',
+            description: 'Required staging API base URL, including /api'
         )
         booleanParam(
             name: 'RUN_SONARQUBE',
             defaultValue: false,
-            description: 'Run SonarQube scan (also runs automatically if BUILD_OPTION = sonarqube)'
+            description: 'Run SonarQube scan and require its quality gate before staging'
         )
     }
 
     environment {
-        // ---- ADJUST ME: repo + workspace layout ----
-        GIT_URL   = 'git@github.com:BOSTONHANA/ITRO.git'
-        REPO_DIR  = 'ITRO'
-        // Git auth uses the Jenkins agent's default SSH key (already trusted by GitHub) —
-        // no Jenkins credential lookup needed.
-
-        // NOTE: DEPLOY_HOST / DEPLOY_PATH / PM2_APP_NAME / VITE_API_URL / CORS_ORIGIN
-        // are deliberately NOT declared here. They're set dynamically via env.X in the
-        // "Resolve Environment Config" stage. Declaring them here with a static value
-        // causes Jenkins to reset them back to that value on later stages.
-
-        // SSH uses the Jenkins agent's default key (e.g. ~/.ssh/id_ed25519) —
-        // no Jenkins credential lookup needed.
-
-        // ---- SonarQube ----
+        GIT_URL = 'git@github.com:codexetechnologies-svg/ITRO.git'
+        REPO_DIR = 'ITRO'
+        PRODUCTION_DEPLOY_HOST = '34.100.132.196'
+        PRODUCTION_SSH_USER = 'ubuntu'
+        PRODUCTION_DEPLOY_PATH = '/home/ubuntu/ITRO-development'
+        PRODUCTION_PM2_APP_NAME = 'itro-api'
+        PRODUCTION_API_URL = 'https://itro.co.in/api'
         SONAR_PROJECT_KEY = 'itro-platform'
-        SONAR_HOST_URL    = 'http://3.6.251.121:9000'
-        SONAR_TOKEN_ID    = 'sonarqube_tokan_ITRO'
+        SONAR_HOST_URL = 'http://3.6.251.121:9000'
+        SONAR_TOKEN_ID = 'sonarqube_tokan_ITRO'
     }
 
     options {
@@ -68,127 +64,92 @@ pipeline {
     }
 
     stages {
-
-        stage('Resolve Environment Config') {
+        stage('Resolve Deployment Config') {
             steps {
                 script {
-                    // Map ENVIRONMENT -> host/path/pm2 name.
-                    // Only 'production' is enabled for now; add dev/stage back here
-                    // (and to the ENVIRONMENT choice parameter above) once those boxes exist.
-                    def envConfig = [
-                        production: [
-                            host: '34.100.132.196',
-                            path: '/home/ubuntu/ITRO-development',
-                            pm2Server: 'itro-api',
-                            apiUrl: 'https://itro.co.in/api',
-                            corsOrigin: 'https://itro.co.in'
-                        ]
+                    def required = [
+                        STAGING_DEPLOY_HOST: params.STAGING_DEPLOY_HOST,
+                        STAGING_SSH_USER: params.STAGING_SSH_USER,
+                        STAGING_DEPLOY_PATH: params.STAGING_DEPLOY_PATH,
+                        STAGING_PM2_APP_NAME: params.STAGING_PM2_APP_NAME,
+                        STAGING_API_URL: params.STAGING_API_URL
                     ]
-
-                    echo "params.ENVIRONMENT = '${params.ENVIRONMENT}'"
-                    def cfg = envConfig[params.ENVIRONMENT]
-                    if (cfg == null) {
-                        error("No deployment config found for ENVIRONMENT=${params.ENVIRONMENT}")
+                    def missing = required.findAll { key, value -> !value?.trim() }.keySet()
+                    if (!missing.isEmpty()) {
+                        error("Staging deployment configuration is required: ${missing.join(', ')}")
                     }
 
-                    env.DEPLOY_HOST  = cfg.host
-                    env.DEPLOY_PATH  = cfg.path
-                    env.PM2_APP_NAME = cfg.pm2Server
-                    env.VITE_API_URL = cfg.apiUrl
-                    env.CORS_ORIGIN  = cfg.corsOrigin
-
-                    echo "Resolved deploy target -> host: ${env.DEPLOY_HOST}, path: ${env.DEPLOY_PATH}, pm2: ${env.PM2_APP_NAME}"
-
-                    if (params.ENVIRONMENT == 'production') {
-                        echo "⚠️  Deploying to PRODUCTION"
+                    if (!(params.STAGING_DEPLOY_HOST ==~ /^[A-Za-z0-9.-]+$/) ||
+                        !(params.STAGING_SSH_USER ==~ /^[A-Za-z0-9._-]+$/) ||
+                        !(params.STAGING_DEPLOY_PATH ==~ /^\/[A-Za-z0-9._/-]+$/) ||
+                        params.STAGING_DEPLOY_PATH.contains('..') ||
+                        !(params.STAGING_PM2_APP_NAME ==~ /^[A-Za-z0-9._-]+$/)) {
+                        error('Staging host, SSH user, absolute deploy path, or PM2 name contains unsupported characters.')
                     }
+                    if (!(params.STAGING_API_URL ==~ /^https:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~-]+)*\/api$/)) {
+                        error('STAGING_API_URL must be a valid HTTPS URL ending in /api.')
+                    }
+
+                    env.DEPLOY_STAGE_HOST = params.STAGING_DEPLOY_HOST
+                    env.DEPLOY_STAGE_USER = params.STAGING_SSH_USER
+                    env.DEPLOY_STAGE_PATH = params.STAGING_DEPLOY_PATH
+                    env.DEPLOY_STAGE_PM2 = params.STAGING_PM2_APP_NAME
+                    env.DEPLOY_STAGE_API = params.STAGING_API_URL.replaceAll('/+$', '')
+                    env.RELEASE_REF = params.COMMIT_ID?.trim() ? params.COMMIT_ID.trim() : "*/${params.BRANCH}"
+                    echo "Staging target validated: ${env.DEPLOY_STAGE_USER}@${env.DEPLOY_STAGE_HOST}:${env.DEPLOY_STAGE_PATH}"
+                    echo "Production target: ${env.PRODUCTION_SSH_USER}@${env.PRODUCTION_DEPLOY_HOST}:${env.PRODUCTION_DEPLOY_PATH}"
                 }
             }
         }
 
         stage('Checkout') {
             steps {
-                script {
-                    if (params.COMMIT_ID?.trim()) {
-                        echo "Checking out specific commit: ${params.COMMIT_ID}"
-                        checkout([
-                            $class: 'GitSCM',
-                            branches: [[name: params.COMMIT_ID]],
-                            userRemoteConfigs: [[url: env.GIT_URL]]
-                        ])
-                    } else {
-                        echo "Checking out branch: ${params.BRANCH}"
-                        checkout([
-                            $class: 'GitSCM',
-                            branches: [[name: "*/${params.BRANCH}"]],
-                            userRemoteConfigs: [[url: env.GIT_URL]]
-                        ])
-                    }
-                }
+                checkout([
+                    $class: 'GitSCM',
+                    branches: [[name: env.RELEASE_REF]],
+                    userRemoteConfigs: [[url: env.GIT_URL]]
+                ])
                 sh 'git rev-parse HEAD'
             }
         }
 
-        stage('Install Dependencies') {
-            when {
-                expression { params.BUILD_OPTION != 'sonarqube' }
-            }
+        stage('Build & Quality Gate') {
             steps {
-                // Workspace monorepo — install once at the root (server + web are npm workspaces)
                 sh 'npm ci'
-                sh 'cd server && npx prisma generate'
-            }
-        }
-
-        stage('Build Backend') {
-            when {
-                expression { params.BUILD_OPTION == 'backend' || params.BUILD_OPTION == 'both' }
-            }
-            steps {
                 sh 'npm --workspace server run build'
-            }
-        }
-
-        stage('Build Frontend') {
-            when {
-                expression { params.BUILD_OPTION == 'frontend' || params.BUILD_OPTION == 'both' }
-            }
-            steps {
-                sh """
-                    printf 'VITE_API_URL=${env.VITE_API_URL}\\nVITE_PLATFORM_NAME=ITRO\\n' > web/.env.production
-                    npm --workspace web run build
-                """
+                sh 'npm --workspace server run test'
+                sh 'npm --workspace web test'
+                withEnv([
+                    "NODE_ENV=production",
+                    "VITE_API_URL=${env.DEPLOY_STAGE_API}"
+                ]) {
+                    sh 'npm --workspace web run build'
+                }
             }
         }
 
         stage('SonarQube Scan') {
             when {
-                anyOf {
-                    expression { params.RUN_SONARQUBE == true }
-                    expression { params.BUILD_OPTION == 'sonarqube' }
-                }
+                expression { params.RUN_SONARQUBE }
             }
             steps {
-                withSonarQubeEnv('sonarqube_ITRO') { // matches the SonarQube server name configured in Jenkins > Configure System
+                withSonarQubeEnv('sonarqube_ITRO') {
                     withCredentials([string(credentialsId: env.SONAR_TOKEN_ID, variable: 'SONAR_TOKEN')]) {
-                        sh """
+                        sh '''
                             npx sonar-scanner \
-                              -Dsonar.projectKey=${env.SONAR_PROJECT_KEY} \
+                              -Dsonar.projectKey="$SONAR_PROJECT_KEY" \
                               -Dsonar.sources=server/src,web/src \
-                              -Dsonar.host.url=${env.SONAR_HOST_URL} \
-                              -Dsonar.login=\$SONAR_TOKEN
-                        """
+                              -Dsonar.host.url="$SONAR_HOST_URL" \
+                              -Dsonar.login="$SONAR_TOKEN"
+                        '''
                     }
                 }
             }
         }
 
-        stage('Quality Gate') {
+        stage('SonarQube Quality Gate') {
             when {
-                anyOf {
-                    expression { params.RUN_SONARQUBE == true }
-                    expression { params.BUILD_OPTION == 'sonarqube' }
-                }
+                expression { params.RUN_SONARQUBE }
             }
             steps {
                 timeout(time: 10, unit: 'MINUTES') {
@@ -197,72 +158,158 @@ pipeline {
             }
         }
 
-        stage('Deploy Backend') {
-            when {
-                expression { params.BUILD_OPTION == 'backend' || params.BUILD_OPTION == 'both' }
-            }
+        stage('Staging Deployment') {
             steps {
-                sh """
-                    # npm workspaces hoist deps + the lock file to the repo root, so the
-                    # root package.json/package-lock.json must ship too — not just server/ —
-                    # or `npm ci` at DEPLOY_PATH root goes stale against server's deps.
-                    rsync -az package.json package-lock.json ubuntu@${env.DEPLOY_HOST}:${env.DEPLOY_PATH}/
-
-                    rsync -az \
-                      --exclude 'node_modules' \
-                      --exclude '.env' \
-                      --exclude 'uploads' \
-                      server/ ubuntu@${env.DEPLOY_HOST}:${env.DEPLOY_PATH}/server/
-
-                    ssh ubuntu@${env.DEPLOY_HOST} bash -l <<'REMOTE_SCRIPT'
-set -e
-export NVM_DIR="\$HOME/.nvm"
-[ -s "\$NVM_DIR/nvm.sh" ] && . "\$NVM_DIR/nvm.sh"
-nvm use default >/dev/null 2>&1 || nvm use node >/dev/null 2>&1 || true
-cd ${env.DEPLOY_PATH}
-npm ci
+                sh '''
+                    ssh "$DEPLOY_STAGE_USER@$DEPLOY_STAGE_HOST" "mkdir -p $DEPLOY_STAGE_PATH/server $DEPLOY_STAGE_PATH/web/dist"
+                    rsync -az package.json package-lock.json "$DEPLOY_STAGE_USER@$DEPLOY_STAGE_HOST:$DEPLOY_STAGE_PATH/"
+                    rsync -az web/package.json "$DEPLOY_STAGE_USER@$DEPLOY_STAGE_HOST:$DEPLOY_STAGE_PATH/web/"
+                    rsync -az --delete \
+                      --exclude 'node_modules' --exclude '.env' --exclude 'uploads' --exclude 'public-uploads' \
+                      server/ "$DEPLOY_STAGE_USER@$DEPLOY_STAGE_HOST:$DEPLOY_STAGE_PATH/server/"
+                    rsync -az --delete web/dist/ "$DEPLOY_STAGE_USER@$DEPLOY_STAGE_HOST:$DEPLOY_STAGE_PATH/web/dist/"
+                    ssh "$DEPLOY_STAGE_USER@$DEPLOY_STAGE_HOST" bash -s -- "$DEPLOY_STAGE_PATH" "$DEPLOY_STAGE_PM2" <<'REMOTE_SCRIPT'
+set -euo pipefail
+DEPLOY_PATH="$1"
+PM2_APP_NAME="$2"
+export NVM_DIR="$HOME/.nvm"
+[ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
+nvm use default >/dev/null 2>&1 || nvm use node >/dev/null 2>&1
+cd "$DEPLOY_PATH"
+npm ci --include=dev
+export NODE_ENV=production
+node <<'NODE'
+const dotenv = require('dotenv');
+dotenv.config({ path: 'server/.env' });
+const required = ['DATABASE_URL', 'DIRECT_URL', 'JWT_SECRET', 'CORS_ORIGIN', 'PUBLIC_WEB_URL', 'STORAGE_DRIVER', 'S3_BUCKET_NAME', 'S3_REGION', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'];
+const missing = required.filter((key) => !process.env[key]);
+if (missing.length) {
+  console.error(`Missing staging server configuration: ${missing.join(', ')}`);
+  process.exit(1);
+}
+if (process.env.STORAGE_DRIVER !== 's3' ||
+    process.env.JWT_SECRET.length < 32 ||
+    /change-me|replace-with|placeholder/i.test(process.env.JWT_SECRET) ||
+    (process.env.S3_ENDPOINT && !process.env.STORAGE_PUBLIC_BASE_URL)) {
+  console.error('Staging requires STORAGE_DRIVER=s3, complete S3 settings, and a non-placeholder JWT_SECRET of at least 32 characters.');
+  process.exit(1);
+}
+NODE
 cd server
-npx prisma generate
-npx prisma migrate deploy
 npm run build
-pm2 restart ${env.PM2_APP_NAME} --update-env || pm2 start dist/index.js --name ${env.PM2_APP_NAME} --update-env
+npx prisma migrate deploy
+pm2 restart "$PM2_APP_NAME" --update-env || pm2 start dist/index.js --name "$PM2_APP_NAME" --update-env
 pm2 save
 REMOTE_SCRIPT
-                """
+                '''
             }
         }
 
-        stage('Deploy Frontend') {
-            when {
-                expression { params.BUILD_OPTION == 'frontend' || params.BUILD_OPTION == 'both' }
-            }
+        stage('Staging Health Verification') {
             steps {
-                sh """
-                    rsync -az \
-                      web/dist/ ubuntu@${env.DEPLOY_HOST}:${env.DEPLOY_PATH}/web/dist/
-                """
+                sh '''
+                    set +e
+                    status=$(curl --silent --show-error --location --max-time 15 --retry 10 --retry-connrefused --retry-delay 3 --output /dev/null --write-out '%{http_code}' "$DEPLOY_STAGE_API/health")
+                    result=$?
+                    set -e
+                    if [ "$result" -ne 0 ] || [ "$status" != "200" ]; then
+                      echo "Staging health check failed: HTTP $status (curl exit $result)"
+                      exit 1
+                    fi
+                    echo "Staging API health check passed: HTTP $status"
+                '''
             }
         }
 
-        stage('Post-Deploy Health Check') {
-            when {
-                expression { params.BUILD_OPTION != 'sonarqube' }
-            }
+        stage('Production Approval Gate') {
             steps {
-                sh """
-                    sleep 5
-                    curl -f ${env.VITE_API_URL}/health || (echo 'Health check failed' && exit 1)
-                """
+                timeout(time: 30, unit: 'MINUTES') {
+                    input message: 'Promote staging build to production?', ok: 'Promote'
+                }
+            }
+        }
+
+        stage('Production Deployment') {
+            steps {
+                withEnv([
+                    "NODE_ENV=production",
+                    "VITE_API_URL=${env.PRODUCTION_API_URL}"
+                ]) {
+                    sh 'npm --workspace web run build'
+                }
+                archiveArtifacts artifacts: 'package.json,package-lock.json,server/package.json,server/dist/**,server/prisma/migrations/**,web/package.json,web/dist/**',
+                    fingerprint: true
+                sh '''
+                    ssh "$PRODUCTION_SSH_USER@$PRODUCTION_DEPLOY_HOST" "mkdir -p $PRODUCTION_DEPLOY_PATH/server $PRODUCTION_DEPLOY_PATH/web/dist"
+                    rsync -az package.json package-lock.json "$PRODUCTION_SSH_USER@$PRODUCTION_DEPLOY_HOST:$PRODUCTION_DEPLOY_PATH/"
+                    rsync -az web/package.json "$PRODUCTION_SSH_USER@$PRODUCTION_DEPLOY_HOST:$PRODUCTION_DEPLOY_PATH/web/"
+                    rsync -az --delete \
+                      --exclude 'node_modules' --exclude '.env' --exclude 'uploads' --exclude 'public-uploads' \
+                      server/ "$PRODUCTION_SSH_USER@$PRODUCTION_DEPLOY_HOST:$PRODUCTION_DEPLOY_PATH/server/"
+                    rsync -az --delete web/dist/ "$PRODUCTION_SSH_USER@$PRODUCTION_DEPLOY_HOST:$PRODUCTION_DEPLOY_PATH/web/dist/"
+                    ssh "$PRODUCTION_SSH_USER@$PRODUCTION_DEPLOY_HOST" bash -s -- "$PRODUCTION_DEPLOY_PATH" "$PRODUCTION_PM2_APP_NAME" <<'REMOTE_SCRIPT'
+set -euo pipefail
+DEPLOY_PATH="$1"
+PM2_APP_NAME="$2"
+export NVM_DIR="$HOME/.nvm"
+[ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
+nvm use default >/dev/null 2>&1 || nvm use node >/dev/null 2>&1
+cd "$DEPLOY_PATH"
+npm ci --include=dev
+export NODE_ENV=production
+node <<'NODE'
+const dotenv = require('dotenv');
+dotenv.config({ path: 'server/.env' });
+const missing = ['DATABASE_URL', 'DIRECT_URL', 'JWT_SECRET', 'CORS_ORIGIN', 'PUBLIC_WEB_URL', 'STORAGE_DRIVER', 'S3_BUCKET_NAME', 'S3_REGION', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY']
+  .filter((key) => !process.env[key]);
+if (missing.length) {
+  console.error(`Missing production server configuration: ${missing.join(', ')}`);
+  process.exit(1);
+}
+if (process.env.STORAGE_DRIVER !== 's3' ||
+    process.env.JWT_SECRET.length < 32 ||
+    /change-me|replace-with|placeholder/i.test(process.env.JWT_SECRET) ||
+    (process.env.S3_ENDPOINT && !process.env.STORAGE_PUBLIC_BASE_URL)) {
+  console.error('Production requires STORAGE_DRIVER=s3, complete S3 settings, and a non-placeholder JWT_SECRET of at least 32 characters.');
+  process.exit(1);
+}
+NODE
+cd server
+npm run build
+npx prisma migrate deploy
+pm2 restart "$PM2_APP_NAME" --update-env || pm2 start dist/index.js --name "$PM2_APP_NAME" --update-env
+pm2 save
+REMOTE_SCRIPT
+                '''
+            }
+        }
+
+        stage('Production Health Verification') {
+            steps {
+                sh '''
+                    set +e
+                    status=$(curl --silent --show-error --location --max-time 15 --retry 10 --retry-connrefused --retry-delay 3 --output /dev/null --write-out '%{http_code}' "$PRODUCTION_API_URL/health")
+                    result=$?
+                    set -e
+                    if [ "$result" -ne 0 ] || [ "$status" != "200" ]; then
+                      echo "Production health check failed: HTTP $status (curl exit $result)"
+                      exit 1
+                    fi
+                    echo "Production API health check passed: HTTP $status"
+                '''
             }
         }
     }
 
     post {
         success {
-            echo "✅ Build/Deploy succeeded — ENVIRONMENT=${params.ENVIRONMENT}, BUILD_OPTION=${params.BUILD_OPTION}, ref=${params.COMMIT_ID ?: params.BRANCH}"
+            echo "Staging verified and production deployment succeeded — ref=${env.RELEASE_REF}"
         }
         failure {
-            echo "❌ Build/Deploy failed — check console output above."
+            echo 'Deployment pipeline failed. Review the failing stage before retrying or restoring the previous release.'
+        }
+        aborted {
+            echo 'Deployment pipeline was aborted; production may not have been promoted.'
         }
     }
 }

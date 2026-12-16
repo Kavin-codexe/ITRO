@@ -4,13 +4,42 @@ import { prisma } from "../db";
 import { AppError } from "../http";
 import { requireAuth, currentUser } from "../middleware/auth";
 import { signJwt, hashPassword, comparePassword } from "../lib/tokens";
+import { rateLimit } from "express-rate-limit";
+import { createHash, randomBytes } from "node:crypto";
+import { env } from "../env";
+import { sendEmail } from "../lib/integrations";
+import { passwordSchema } from "../lib/password";
+import { log } from "../lib/logger";
 
 export const authRouter = Router();
+
+const authAttemptLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many authentication attempts. Please try again later." },
+});
+
+const authCookieOptions = {
+  httpOnly: true,
+  secure: true,
+  sameSite: "strict" as const,
+  path: "/api",
+};
+
+function setSessionCookie(res: import("express").Response, token: string) {
+  res.cookie("rix_session", token, authCookieOptions);
+}
+
+function clearSessionCookie(res: import("express").Response) {
+  res.clearCookie("rix_session", authCookieOptions);
+}
 
 const registerSchema = z.object({
   name: z.string().min(1),
   email: z.string().email().transform((e) => e.trim().toLowerCase()),
-  password: z.string().min(6),
+  password: passwordSchema,
   orgName: z.string().optional(),
   phone: z.string().optional(),
 });
@@ -38,7 +67,7 @@ function publicUser(u: {
 }
 
 // POST /auth/register -> creates an INDUSTRY_BUYER
-authRouter.post("/register", async (req, res) => {
+authRouter.post("/register", authAttemptLimiter, async (req, res) => {
   const body = registerSchema.parse(req.body);
   const existing = await prisma.user.findUnique({ where: { email: body.email } });
   if (existing) throw new AppError(409, "Email already registered");
@@ -59,8 +88,14 @@ authRouter.post("/register", async (req, res) => {
     data: { userId: user.id, action: "register", entity: "User", entityId: user.id },
   });
 
-  const token = signJwt({ id: user.id, role: user.role, institutionId: user.institutionId });
-  res.status(201).json({ token, user: publicUser(user) });
+  const token = signJwt({
+    id: user.id,
+    role: user.role,
+    institutionId: user.institutionId,
+    tokenVersion: user.authTokenVersion,
+  });
+  setSessionCookie(res, token);
+  res.status(201).json({ user: publicUser(user) });
 });
 
 const institutionTypes = [
@@ -76,7 +111,7 @@ const registerProviderSchema = z.object({
   country: z.string().optional(),
   contactName: z.string().min(1),
   email: z.string().email().transform((e) => e.trim().toLowerCase()),
-  password: z.string().min(6),
+  password: passwordSchema,
   phone: z.string().optional(),
 });
 
@@ -85,7 +120,7 @@ function slugify(s: string) {
 }
 
 // POST /auth/register-provider -> creates an Institution + its INSTITUTION_ADMIN
-authRouter.post("/register-provider", async (req, res) => {
+authRouter.post("/register-provider", authAttemptLimiter, async (req, res) => {
   const body = registerProviderSchema.parse(req.body);
   const existing = await prisma.user.findUnique({ where: { email: body.email } });
   if (existing) throw new AppError(409, "Email already registered");
@@ -103,8 +138,9 @@ authRouter.post("/register-provider", async (req, res) => {
       city: body.city,
       state: body.state,
       country: body.country || "India",
-      isPublished: true,
-      onExchange: true,
+      isApproved: false,
+      isPublished: false,
+      onExchange: false,
     },
   });
 
@@ -124,8 +160,14 @@ authRouter.post("/register-provider", async (req, res) => {
     data: { userId: user.id, action: "register-provider", entity: "Institution", entityId: institution.id },
   });
 
-  const token = signJwt({ id: user.id, role: user.role, institutionId: user.institutionId });
-  res.status(201).json({ token, user: { ...publicUser(user), institution: user.institution } });
+  const token = signJwt({
+    id: user.id,
+    role: user.role,
+    institutionId: user.institutionId,
+    tokenVersion: user.authTokenVersion,
+  });
+  setSessionCookie(res, token);
+  res.status(201).json({ user: { ...publicUser(user), institution: user.institution } });
 });
 
 const loginSchema = z.object({
@@ -134,15 +176,105 @@ const loginSchema = z.object({
 });
 
 // POST /auth/login
-authRouter.post("/login", async (req, res) => {
+authRouter.post("/login", authAttemptLimiter, async (req, res) => {
   const body = loginSchema.parse(req.body);
   const user = await prisma.user.findUnique({ where: { email: body.email } });
   if (!user || !user.isActive) throw new AppError(401, "Invalid credentials");
   const ok = await comparePassword(body.password, user.passwordHash);
   if (!ok) throw new AppError(401, "Invalid credentials");
 
-  const token = signJwt({ id: user.id, role: user.role, institutionId: user.institutionId });
-  res.json({ token, user: publicUser(user) });
+  const token = signJwt({
+    id: user.id,
+    role: user.role,
+    institutionId: user.institutionId,
+    tokenVersion: user.authTokenVersion,
+  });
+  setSessionCookie(res, token);
+  res.json({ user: publicUser(user) });
+});
+
+const forgotPasswordSchema = z.object({
+  email: z.string().email().transform((e) => e.trim().toLowerCase()),
+});
+const resetPasswordSchema = z.object({
+  token: z.string().min(1),
+  password: passwordSchema,
+});
+const forgotPasswordResponse = {
+  message: "If an account exists, a reset link will be sent when email delivery is configured.",
+};
+
+authRouter.post("/forgot-password", authAttemptLimiter, async (req, res) => {
+  const { email } = forgotPasswordSchema.parse(req.body);
+  const user = await prisma.user.findUnique({ where: { email } });
+  if (!user || !user.isActive) {
+    res.status(202).json(forgotPasswordResponse);
+    return;
+  }
+
+  const rawToken = randomBytes(32).toString("hex");
+  const tokenHash = createHash("sha256").update(rawToken).digest("hex");
+  const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
+  await prisma.$transaction([
+    prisma.passwordResetToken.deleteMany({ where: { userId: user.id } }),
+    prisma.passwordResetToken.create({ data: { userId: user.id, tokenHash, expiresAt } }),
+  ]);
+
+  const resetUrl = new URL("/reset-password", env.publicWebUrl);
+  resetUrl.searchParams.set("token", rawToken);
+  try {
+    const result = await sendEmail(
+      user.email,
+      "Reset your ITRO password",
+      `<p>Hello ${escapeHtml(user.name)},</p><p>Use the link below within one hour to reset your password:</p><p><a href="${resetUrl.toString()}">Reset password</a></p><p>If you did not request this, you can ignore this email.</p>`,
+    );
+    if ("skipped" in result) {
+      log("warn", "Password reset email not sent: SMTP is not configured");
+    }
+  } catch (error) {
+    log("error", "Password reset email delivery failed", { error: error instanceof Error ? error.message : String(error) });
+  }
+
+  res.status(202).json(forgotPasswordResponse);
+});
+
+authRouter.post("/reset-password", authAttemptLimiter, async (req, res) => {
+  const { token, password } = resetPasswordSchema.parse(req.body);
+  const tokenHash = createHash("sha256").update(token).digest("hex");
+  const resetToken = await prisma.passwordResetToken.findUnique({
+    where: { tokenHash },
+    include: { user: true },
+  });
+  if (!resetToken || resetToken.expiresAt <= new Date() || !resetToken.user.isActive) {
+    throw new AppError(400, "Reset link is invalid or expired");
+  }
+
+  const passwordHash = await hashPassword(password);
+  await prisma.$transaction(async (transaction) => {
+    const consumed = await transaction.passwordResetToken.deleteMany({
+      where: { id: resetToken.id, expiresAt: { gt: new Date() } },
+    });
+    if (consumed.count !== 1) {
+      throw new AppError(400, "Reset link is invalid or expired");
+    }
+    await transaction.user.update({
+      where: { id: resetToken.userId },
+      data: { passwordHash, authTokenVersion: { increment: 1 } },
+    });
+    await transaction.passwordResetToken.deleteMany({ where: { userId: resetToken.userId } });
+  });
+  clearSessionCookie(res);
+  res.json({ message: "Password has been reset. Please sign in with your new password." });
+});
+
+authRouter.post("/logout", requireAuth, async (req, res) => {
+  const user = currentUser(req);
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { authTokenVersion: { increment: 1 } },
+  });
+  clearSessionCookie(res);
+  res.status(204).end();
 });
 
 // GET /auth/me
@@ -155,3 +287,13 @@ authRouter.get("/me", requireAuth, async (req, res) => {
   if (!user) throw new AppError(404, "User not found");
   res.json({ ...publicUser(user), institution: user.institution });
 });
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  })[char] ?? char);
+}

@@ -61,7 +61,7 @@ export default function Landing() {
           </div>
         )}
 
-        <div className="relative mx-auto grid max-w-7xl px-4 py-20 sm:px-6 sm:py-28 lg:grid-cols-[minmax(0,640px)_1fr] lg:px-8">
+        <div className="relative mx-auto grid max-w-7xl px-4 pb-20 pt-8 sm:px-6 sm:pb-28 sm:pt-12 lg:grid-cols-[minmax(0,640px)_1fr] lg:px-8 lg:pt-16">
           <div className="max-w-2xl">
             {/* brand identity kicker — full organisation name for trust */}
             <div className="flex items-center gap-3 font-mono text-[13px] font-semibold uppercase tracking-[0.16em] text-brand-700 sm:text-sm">

@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
-import { api, get, post, TOKEN_KEY } from "./api";
+import { AUTH_UNAUTHORIZED_EVENT, get, post } from "./api";
 import type { User } from "./types";
 
 interface AuthState {
@@ -9,7 +9,7 @@ interface AuthState {
   register: (payload: RegisterPayload) => Promise<User>;
   registerProvider: (payload: ProviderRegisterPayload) => Promise<User>;
   refresh: () => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
 }
 
 export interface RegisterPayload {
@@ -28,49 +28,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const token = localStorage.getItem(TOKEN_KEY);
-    if (!token) { setLoading(false); return; }
+    const handleUnauthorized = () => setUser(null);
+    window.addEventListener(AUTH_UNAUTHORIZED_EVENT, handleUnauthorized);
+    localStorage.removeItem("rix_token");
     get<User>("/auth/me")
       .then(setUser)
-      .catch(() => localStorage.removeItem(TOKEN_KEY))
+      .catch(() => setUser(null))
       .finally(() => setLoading(false));
+    return () => window.removeEventListener(AUTH_UNAUTHORIZED_EVENT, handleUnauthorized);
   }, []);
 
   async function login(email: string, password: string) {
-    const res = await post<{ token: string; user: User }>("/auth/login", { email, password });
-    localStorage.setItem(TOKEN_KEY, res.token);
-    api.defaults.headers.common.Authorization = `Bearer ${res.token}`;
+    const res = await post<{ user: User }>("/auth/login", { email, password });
     setUser(res.user);
     return res.user;
   }
 
   async function register(payload: RegisterPayload) {
-    const res = await post<{ token: string; user: User }>("/auth/register", payload);
-    localStorage.setItem(TOKEN_KEY, res.token);
-    api.defaults.headers.common.Authorization = `Bearer ${res.token}`;
+    const res = await post<{ user: User }>("/auth/register", payload);
     setUser(res.user);
     return res.user;
   }
 
   async function registerProvider(payload: ProviderRegisterPayload) {
-    const res = await post<{ token: string; user: User }>("/auth/register-provider", payload);
-    localStorage.setItem(TOKEN_KEY, res.token);
-    api.defaults.headers.common.Authorization = `Bearer ${res.token}`;
+    const res = await post<{ user: User }>("/auth/register-provider", payload);
     setUser(res.user);
     return res.user;
   }
 
   async function refresh() {
-    const token = localStorage.getItem(TOKEN_KEY);
-    if (!token) return;
-    try {
-      const u = await get<User>("/auth/me");
-      setUser(u);
-    } catch { /* keep current user on transient error */ }
+    const u = await get<User>("/auth/me");
+    setUser(u);
   }
 
-  function logout() {
-    localStorage.removeItem(TOKEN_KEY);
+  async function logout() {
+    await post<void>("/auth/logout");
     setUser(null);
   }
 

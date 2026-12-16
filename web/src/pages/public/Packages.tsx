@@ -3,17 +3,10 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Package, Layers, ShieldCheck, TrendingDown, ArrowRight } from "lucide-react";
 import { fetchPackages, type PackageListItem } from "@/lib/catalog";
-import { useSeo } from "@/lib/useSeo";
 import { LoadingBlock, ErrorState, EmptyState } from "@/components/ui";
 
 export default function Packages() {
   const q = useQuery({ queryKey: ["packages-index"], queryFn: fetchPackages });
-
-  useSeo({
-    title: "Certification Packages | ITRO",
-    description: "Browse bundled testing & certification packages - related tests grouped, routed to accredited providers and priced live (Cheapest / Fastest).",
-    canonicalPath: "/packages",
-  });
 
   const byIndustry = useMemo(() => {
     const map = new Map<string, { title: string; slug: string | null; items: PackageListItem[] }>();

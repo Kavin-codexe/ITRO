@@ -13,7 +13,7 @@ exchangeRouter.get("/services", async (req, res) => {
   const p = paginate(req.query);
   const where: any = {
     isActive: true,
-    institution: { isPublished: true, onExchange: true },
+    institution: { isApproved: true, isPublished: true, onExchange: true },
   };
 
   const category = strParam(req.query, "category");
@@ -75,7 +75,7 @@ exchangeRouter.get("/services", async (req, res) => {
 exchangeRouter.get("/categories", async (_req, res) => {
   const grouped = await prisma.service.groupBy({
     by: ["category"],
-    where: { isActive: true, institution: { isPublished: true, onExchange: true } },
+    where: { isActive: true, institution: { isApproved: true, isPublished: true, onExchange: true } },
     _count: { _all: true },
     orderBy: { category: "asc" },
   });
@@ -86,7 +86,7 @@ exchangeRouter.get("/categories", async (_req, res) => {
 
 // GET /exchange/facets — PUBLIC: filter facets (categories, accreditations) with counts
 exchangeRouter.get("/facets", async (_req, res) => {
-  const base = { isActive: true, institution: { isPublished: true, onExchange: true } };
+  const base = { isActive: true, institution: { isApproved: true, isPublished: true, onExchange: true } };
   const [cats, accreds, total] = await Promise.all([
     prisma.service.groupBy({ by: ["category"], where: base, _count: { _all: true }, orderBy: { category: "asc" } }),
     prisma.service.groupBy({ by: ["accreditation"], where: { ...base, accreditation: { not: null } }, _count: { _all: true } }),
@@ -107,7 +107,7 @@ exchangeRouter.get("/experts", async (req, res) => {
   const p = paginate(req.query);
   const where: any = {
     isActive: true,
-    institution: { isPublished: true, onExchange: true },
+    institution: { isApproved: true, isPublished: true, onExchange: true },
   };
 
   const expertise = strParam(req.query, "expertise");
@@ -151,7 +151,7 @@ exchangeRouter.post("/ai-search", async (req, res) => {
   const interpreted = interpretRequirement(body.requirement);
 
   const services = await prisma.service.findMany({
-    where: { isActive: true, institution: { isPublished: true, onExchange: true } },
+    where: { isActive: true, institution: { isApproved: true, isPublished: true, onExchange: true } },
     include: {
       institution: true,
       instrument: { select: { specs: true, category: true } },

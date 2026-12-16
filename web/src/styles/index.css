@@ -30,7 +30,7 @@ body {
   .card-pad { @apply p-5 sm:p-6; }
 
   .input {
-    @apply w-full rounded-lg border border-surface-border bg-white px-3.5 py-2.5 text-sm text-ink
+    @apply min-h-[44px] w-full rounded-lg border border-surface-border bg-white px-3.5 py-2.5 text-sm text-ink
            placeholder:text-ink-faint focus:outline-none focus:border-brand-400 focus:shadow-focus transition;
   }
   .label { @apply block text-sm font-medium text-ink-soft mb-1.5; }

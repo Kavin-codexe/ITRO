@@ -8,9 +8,13 @@ import { prisma } from "../db";
 import { env } from "../env";
 import { AppError, paginate, pageResult, strParam } from "../http";
 import { requireAuth, requireRole, currentUser, type AuthUser } from "../middleware/auth";
+import { downloadOrderFile, secureOrderFileUrls } from "../controllers/orderDocuments";
 import { generateOrderCode, generateInvoiceNumber } from "../lib/tokens";
 import { resolveFee, computeBreakdown } from "../lib/pricing";
 import { reserveForOrder, releaseForOrder } from "../lib/scheduling";
+import { privateObjectReference, putObject } from "../lib/storage";
+import { hasPdfSignature, hasImageSignature } from "../lib/uploads";
+import { isProviderRole } from "../lib/tenant";
 
 export const ordersRouter = Router();
 
@@ -30,7 +34,7 @@ async function loadOrderForActor(id: string, u: AuthUser) {
   const order = await prisma.serviceOrder.findUnique({ where: { id }, include: orderInclude });
   if (!order) throw new AppError(404, "Order not found");
   const isBuyer = order.buyerId === u.id;
-  const isInstitution = u.role !== "INDUSTRY_BUYER" && order.institutionId === u.institutionId;
+  const isInstitution = isProviderRole(u.role) && order.institutionId === u.institutionId;
   if (u.role !== "SUPER_ADMIN" && !isBuyer && !isInstitution) {
     throw new AppError(403, "Cannot access this order");
   }
@@ -48,27 +52,26 @@ async function addEvent(orderId: string, type: string, message: string, actor?: 
 }
 
 // ---- Order thread: documents + messages (buyer <-> provider <-> platform) ----
-const UPLOAD_DIR = path.join(process.cwd(), "uploads");
 const DOC_MIMES = new Set([
   "application/pdf", "application/msword",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   "application/vnd.ms-excel", "text/plain", "text/csv",
 ]);
+const CAD_EXTENSIONS = new Set([
+  ".3mf", ".dxf", ".dwg", ".glb", ".gltf", ".iges", ".igs", ".obj", ".step", ".stl", ".stp",
+]);
 const docUpload = multer({
-  storage: multer.diskStorage({
-    destination: (_req, _file, cb) => cb(null, UPLOAD_DIR),
-    filename: (_req, file, cb) => {
-      const ext = path.extname(file.originalname).toLowerCase() || ".bin";
-      cb(null, crypto.randomBytes(16).toString("hex") + ext);
-    },
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: 15 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
-    if (file.mimetype.startsWith("image/") || DOC_MIMES.has(file.mimetype)) cb(null, true);
-    else cb(new AppError(400, "Only image, PDF, Word, Excel or text files are allowed"));
+    const extension = path.extname(file.originalname).toLowerCase();
+    if (file.mimetype.startsWith("image/") || DOC_MIMES.has(file.mimetype) || CAD_EXTENSIONS.has(extension)) cb(null, true);
+    else cb(new AppError(400, "Only image, PDF, Word, Excel, text or supported CAD files are allowed"));
   },
 });
+
+const MAX_ORDER_DOCUMENTS = 10;
 
 function actorRole(isBuyer: boolean, isInstitution: boolean): string {
   return isBuyer ? "buyer" : isInstitution ? "provider" : "platform";
@@ -92,22 +95,56 @@ ordersRouter.post("/:id/messages", requireAuth, async (req, res) => {
 });
 
 // POST /orders/:id/documents — upload a file to the order (buyer supporting docs / provider deliverables)
-ordersRouter.post("/:id/documents", requireAuth, docUpload.single("file"), async (req, res) => {
-  const u = currentUser(req);
-  const { order, isBuyer, isInstitution } = await loadOrderForActor(req.params.id, u);
-  if (!req.file) throw new AppError(400, "No file uploaded (field name must be 'file')");
-  const kindRaw = typeof req.body.kind === "string" ? req.body.kind : "";
-  const kind = kindRaw || (isInstitution ? "DELIVERABLE" : isBuyer ? "SUPPORTING" : "OTHER");
-  const deliverable = typeof req.body.deliverable === "string" && req.body.deliverable.trim() ? req.body.deliverable.trim() : null;
-  const url = `${env.publicApiUrl}/uploads/${req.file.filename}`;
-  const name = req.file.originalname || req.file.filename;
-  const author = await actorName(u.id);
-  const doc = await prisma.orderDocument.create({
-    data: { serviceOrderId: order.id, uploadedById: u.id, authorRole: actorRole(isBuyer, isInstitution), authorName: author, kind, deliverable, name, url },
-  });
-  await addEvent(order.id, "document_uploaded", `${author} uploaded ${name}`, u.id);
-  res.status(201).json(doc);
-});
+ordersRouter.post(
+  "/:id/documents",
+  requireAuth,
+  async (req, _res, next) => {
+    await loadOrderForActor(req.params.id, currentUser(req));
+    next();
+  },
+  docUpload.single("file"),
+  async (req, res) => {
+    const u = currentUser(req);
+    const { order, isBuyer, isInstitution } = await loadOrderForActor(req.params.id, u);
+    if (!req.file) throw new AppError(400, "No file uploaded (field name must be 'file')");
+    if (req.file.mimetype === "application/pdf" && !hasPdfSignature(req.file.buffer)) {
+      throw new AppError(400, "The uploaded file is not a valid PDF");
+    }
+    if (req.file.mimetype.startsWith("image/") && !hasImageSignature(req.file.buffer, req.file.mimetype)) {
+      throw new AppError(400, "The uploaded file is not a valid image");
+    }
+    const documentCount = await prisma.orderDocument.count({
+      where: { serviceOrderId: order.id },
+    });
+    if (documentCount >= MAX_ORDER_DOCUMENTS) {
+      throw new AppError(409, `An order can contain at most ${MAX_ORDER_DOCUMENTS} documents`);
+    }
+    const originalExtension = path.extname(req.file.originalname).toLowerCase();
+    const extension = /^\.[a-z0-9]{1,32}$/.test(originalExtension) ? originalExtension : ".bin";
+    const filename = `${crypto.randomBytes(16).toString("hex")}${extension}`;
+    const key = `orders/${order.id}/${filename}`;
+    await putObject({
+      visibility: "private",
+      key,
+      body: req.file.buffer,
+      contentType: req.file.mimetype,
+    });
+    const kindRaw = typeof req.body.kind === "string" ? req.body.kind : "";
+    const kind = kindRaw || (isInstitution ? "DELIVERABLE" : isBuyer ? "SUPPORTING" : "OTHER");
+    const deliverable = typeof req.body.deliverable === "string" && req.body.deliverable.trim() ? req.body.deliverable.trim() : null;
+    const url = privateObjectReference(key);
+    const name = req.file.originalname || filename;
+    const author = await actorName(u.id);
+    const doc = await prisma.orderDocument.create({
+      data: { serviceOrderId: order.id, uploadedById: u.id, authorRole: actorRole(isBuyer, isInstitution), authorName: author, kind, deliverable, name, url },
+    });
+    await addEvent(order.id, "document_uploaded", `${author} uploaded ${name}`, u.id);
+    res.status(201).json(secureOrderFileUrls({ ...doc, id: order.id, documents: [doc] }).documents?.[0]);
+  },
+);
+
+// GET /orders/:id/files/:filename — only the order parties can download referenced files.
+ordersRouter.get("/:id/files/:filename", requireAuth, downloadOrderFile);
 
 // DELETE /orders/:id/documents/:docId — uploader or platform can remove
 ordersRouter.delete("/:id/documents/:docId", requireAuth, async (req, res) => {
@@ -151,7 +188,10 @@ ordersRouter.get("/", requireAuth, async (req, res) => {
       }),
       prisma.order.count({ where }),
     ]);
-    res.json(pageResult(data, total, p));
+    res.json(pageResult(data.map((parent) => ({
+      ...parent,
+      lines: parent.lines.map(secureOrderFileUrls),
+    })), total, p));
     return;
   }
 
@@ -159,9 +199,11 @@ ordersRouter.get("/", requireAuth, async (req, res) => {
   const where: any = {};
   if (u.role === "SUPER_ADMIN") {
     // no scope
-  } else {
+  } else if (isProviderRole(u.role)) {
     if (!u.institutionId) throw new AppError(403, "User is not associated with an institution");
     where.institutionId = u.institutionId;
+  } else {
+    throw new AppError(403, "Insufficient permissions");
   }
   const status = strParam(req.query, "status");
   if (status) where.status = status;
@@ -182,7 +224,7 @@ ordersRouter.get("/", requireAuth, async (req, res) => {
     }),
     prisma.serviceOrder.count({ where }),
   ]);
-  res.json(pageResult(data, total, p));
+  res.json(pageResult(data.map(secureOrderFileUrls), total, p));
 });
 
 // GET /orders/:id — buyer: parent Order (with grouped lines); provider/admin: single ServiceOrder line
@@ -211,17 +253,20 @@ ordersRouter.get("/:id", requireAuth, async (req, res) => {
       },
     });
     if (parent && parent.buyerId === u.id) {
-      res.json(parent);
+      res.json({
+        ...parent,
+        lines: parent.lines.map(secureOrderFileUrls),
+      });
       return;
     }
     // Fall through: maybe it's a legacy single ServiceOrder id the buyer owns.
     const { order } = await loadOrderForActor(req.params.id, u);
-    res.json(order);
+    res.json(secureOrderFileUrls(order));
     return;
   }
 
   const { order } = await loadOrderForActor(req.params.id, u);
-  res.json(order);
+  res.json(secureOrderFileUrls(order));
 });
 
 const createSchema = z.object({
@@ -235,9 +280,15 @@ const createSchema = z.object({
 ordersRouter.post("/", requireAuth, requireRole("INDUSTRY_BUYER"), async (req, res) => {
   const u = currentUser(req);
   const body = createSchema.parse(req.body);
-  const service = await prisma.service.findUnique({ where: { id: body.serviceId } });
+  const service = await prisma.service.findUnique({
+    where: { id: body.serviceId },
+    include: { institution: { select: { isApproved: true, isPublished: true, onExchange: true } } },
+  });
   if (!service) throw new AppError(404, "Service not found");
   if (!service.isActive) throw new AppError(400, "Service is not available");
+  if (!service.institution.isApproved || !service.institution.isPublished || !service.institution.onExchange) {
+    throw new AppError(404, "Service not found");
+  }
 
   const code = await generateOrderCode();
   const order = await prisma.serviceOrder.create({
@@ -302,7 +353,7 @@ ordersRouter.post(
     await prisma.auditLog.create({
       data: { userId: u.id, action: "quote", entity: "ServiceOrder", entityId: order.id, meta: body },
     });
-    res.json(updated);
+    res.json(secureOrderFileUrls(updated));
   }
 );
 
@@ -369,7 +420,7 @@ ordersRouter.post(
     await prisma.auditLog.create({
       data: { userId: u.id, action: "accept", entity: "ServiceOrder", entityId: order.id, meta: { total } },
     });
-    res.json({ order: result.updated, invoice: result.invoice, settlement: result.settlement });
+    res.json({ order: secureOrderFileUrls(result.updated), invoice: result.invoice, settlement: result.settlement });
   }
 );
 
@@ -391,7 +442,7 @@ ordersRouter.post(
     await prisma.auditLog.create({
       data: { userId: u.id, action: "nda", entity: "ServiceOrder", entityId: order.id },
     });
-    res.json(updated);
+    res.json(secureOrderFileUrls(updated));
   }
 );
 
@@ -415,7 +466,7 @@ ordersRouter.post(
     await prisma.auditLog.create({
       data: { userId: u.id, action: "sample-received", entity: "ServiceOrder", entityId: order.id },
     });
-    res.json(updated);
+    res.json(secureOrderFileUrls(updated));
   }
 );
 
@@ -440,7 +491,7 @@ ordersRouter.post(
     await prisma.auditLog.create({
       data: { userId: u.id, action: "report", entity: "ServiceOrder", entityId: order.id },
     });
-    res.json(updated);
+    res.json(secureOrderFileUrls(updated));
   }
 );
 
@@ -501,7 +552,7 @@ ordersRouter.post("/:id/cancel", requireAuth, async (req, res) => {
   await prisma.auditLog.create({
     data: { userId: u.id, action: "cancel", entity: "ServiceOrder", entityId: order.id },
   });
-  res.json(updated);
+  res.json(secureOrderFileUrls(updated));
 });
 
 const reviewSchema = z.object({
@@ -557,8 +608,16 @@ ordersRouter.post("/:id/pay", requireAuth, requireRole("INDUSTRY_BUYER"), async 
 
   if (payable.length === 0) throw new AppError(409, "Nothing to pay on this order");
 
+  const isOffline = method === "wire";
+
+  if (!isOffline) {
+    throw new AppError(400, "Online payments must be processed through the secure payment gateway");
+  }
+
+  const paymentStatus: "PENDING" = "PENDING";
+
   const now = new Date();
-  const paid = await prisma.$transaction(async (tx) => {
+  const processed = await prisma.$transaction(async (tx) => {
     const done: string[] = [];
     for (const inv of payable) {
       const existing = await tx.payment.findUnique({ where: { invoiceId: inv.id } });
@@ -569,14 +628,18 @@ ordersRouter.post("/:id/pay", requireAuth, requireRole("INDUSTRY_BUYER"), async 
             amount: inv.total,
             method,
             reference: body.reference ?? `PAY-${now.getTime()}-${inv.number}`,
-            status: "SUCCESS",
-            paidAt: now,
+            status: paymentStatus,
+            paidAt: null,
           },
         });
       }
-      await tx.invoice.update({ where: { id: inv.id }, data: { status: "PAID" } });
       await tx.orderEvent.create({
-        data: { orderId: inv.orderId, type: "note", message: `Invoice ${inv.number} paid via ${method}`, actor: u.id },
+        data: {
+          orderId: inv.orderId,
+          type: "note",
+          message: `Payment reference submitted for invoice ${inv.number} via ${method} — awaiting verification`,
+          actor: u.id,
+        },
       });
       done.push(inv.id);
     }
@@ -584,7 +647,7 @@ ordersRouter.post("/:id/pay", requireAuth, requireRole("INDUSTRY_BUYER"), async 
   });
 
   await prisma.auditLog.create({
-    data: { userId: u.id, action: "pay", entity: "Order", entityId: parent.id, meta: { invoices: paid.length } },
+    data: { userId: u.id, action: "pay", entity: "Order", entityId: parent.id, meta: { invoices: processed.length, status: paymentStatus } },
   });
 
   const full = await prisma.order.findUnique({
@@ -603,7 +666,10 @@ ordersRouter.post("/:id/pay", requireAuth, requireRole("INDUSTRY_BUYER"), async 
       },
     },
   });
-  res.json(full);
+  res.json({
+    ...full,
+    lines: full?.lines.map(secureOrderFileUrls),
+  });
 });
 
 function round2(n: number): number {

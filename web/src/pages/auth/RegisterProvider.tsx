@@ -29,8 +29,15 @@ export default function RegisterProvider() {
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!f.institutionName.trim() || !f.contactName.trim() || !f.email.trim() || f.password.length < 6) {
-      setError("Please complete all required fields (password ≥ 6 characters).");
+    if (
+      !f.institutionName.trim() ||
+      !f.contactName.trim() ||
+      !f.email.trim() ||
+      f.password.length < 10 ||
+      !/[A-Z]/.test(f.password) ||
+      !/[0-9]/.test(f.password)
+    ) {
+      setError("Complete all required fields and use a password with 10 characters, an uppercase letter, and a number.");
       return;
     }
     setSubmitting(true);
@@ -48,7 +55,7 @@ export default function RegisterProvider() {
     <AuthShell
       title="List your facility"
       subtitle="Create a provider account to publish your instruments, testing services and experts on the network."
-      footer={<>Looking to buy instead? <Link to="/register" className="font-medium text-brand-700 hover:underline">Create a buyer account</Link></>}
+      footer={<>Looking to buy instead? <Link to="/register" className="inline-flex min-h-[44px] items-center font-medium text-brand-700 hover:underline">Create a buyer account</Link></>}
     >
       <form onSubmit={onSubmit} className="space-y-4">
         {error && (
@@ -90,7 +97,7 @@ export default function RegisterProvider() {
             <Input value={f.phone} onChange={set("phone")} />
           </Field>
         </div>
-        <Field label="Password" hint="At least 6 characters">
+        <Field label="Password" hint="At least 10 characters, one uppercase letter, and one number">
           <Input type="password" autoComplete="new-password" value={f.password} onChange={set("password")} placeholder="••••••••" />
         </Field>
 

@@ -1,4 +1,4 @@
-import { get, post, patch, del } from "@/lib/api";
+import { api, get, post, patch, del } from "@/lib/api";
 import type {
   AnalyticsSummary, Booking, Facility, Institution, Instrument, Invoice,
   Paginated, Service, ServiceOrder, Settlement, User,
@@ -172,7 +172,7 @@ export const uploadOrderDocument = async (lineId: string, file: File, kind?: str
   form.append("file", file);
   if (kind) form.append("kind", kind);
   if (deliverable) form.append("deliverable", deliverable);
-  const { data } = await (await import("@/lib/api")).api.post<import("@/lib/types").OrderDocument>(`/orders/${lineId}/documents`, form);
+  const { data } = await api.post<import("@/lib/types").OrderDocument>(`/orders/${lineId}/documents`, form);
   return data;
 };
 export const payOrder = (id: string, body?: { method?: string; reference?: string }) =>
@@ -228,6 +228,12 @@ export const updateAccreditation = (accId: string, body: Partial<AccreditationIn
 export const deleteAccreditation = (accId: string) => del<{ ok: boolean }>(`/institutions/accreditations/${accId}`);
 export const checkoutCart = (body?: { samples?: SampleDeclaration[]; shippingNote?: string; couponCode?: string; useCredits?: boolean; intakeAnswers?: Record<string, Record<string, string>> }) =>
   post<Order>("/cart/checkout", body ?? {});
+export const uploadCartIntakeFile = async (file: File) => {
+  const form = new FormData();
+  form.append("file", file);
+  const { data } = await api.post<{ url: string }>("/cart/intake-files", form);
+  return data;
+};
 
 // Platform fee config (super-admin)
 export const fetchFeeConfig = () => get<PlatformFeeConfig>("/platform/fee-config");

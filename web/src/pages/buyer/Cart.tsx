@@ -2,9 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ShoppingCart, Trash2, Minus, Plus, Building2, Store, FlaskConical, AlertTriangle, RotateCcw, FileCheck, Ticket, Wallet, ClipboardList, Paperclip, Loader2, CheckCircle2 } from "lucide-react";
-import { fetchCart, updateCartItem, removeCartItem, checkoutCart, fetchCartRequirements, type SampleDeclaration, type IntakeForm } from "@/lib/queries";
+import { fetchCart, updateCartItem, removeCartItem, checkoutCart, fetchCartRequirements, uploadCartIntakeFile, type SampleDeclaration, type IntakeForm } from "@/lib/queries";
 import { previewCartDiscount, fetchMyWallet } from "@/lib/discounts";
-import { uploadFile } from "@/lib/api";
 import type { Order, ServiceOrder } from "@/lib/types";
 import { money } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
@@ -376,7 +375,7 @@ function IntakeSection({ reqs, intake, setAnswer }: {
           <div key={it.lineId} className="space-y-3">
             <p className="text-sm font-semibold text-ink">{it.service} <span className="font-normal text-ink-muted">· {it.provider}</span></p>
             {it.intakeForms.map((fm) => (
-              <IntakeField key={fm.name} form={fm} value={intake[it.lineId]?.[fm.name] ?? ""} onChange={(v) => setAnswer(it.lineId, fm.name, v)} />
+              <IntakeField form={fm} value={intake[it.lineId]?.[fm.name] ?? ""} onChange={(v) => setAnswer(it.lineId, fm.name, v)} />
             ))}
           </div>
         ))}
@@ -393,7 +392,11 @@ function IntakeField({ form, value, onChange }: { form: IntakeForm; value: strin
   async function onFile(files: FileList | null) {
     if (!files || !files[0]) return;
     setUploading(true);
-    try { const { url } = await uploadFile(files[0]); onChange(url); toast.push("success", "File uploaded."); }
+    try {
+      const { url } = await uploadCartIntakeFile(files[0]);
+      onChange(url);
+      toast.push("success", "File uploaded.");
+    }
     catch (e: any) { toast.push("error", e?.response?.data?.message || "Upload failed."); }
     finally { setUploading(false); }
   }
@@ -419,7 +422,7 @@ function IntakeField({ form, value, onChange }: { form: IntakeForm; value: strin
             {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Paperclip className="h-4 w-4" />} {value ? "Replace file" : "Upload file"}
             <input type="file" className="hidden" onChange={(e) => onFile(e.target.files)} />
           </label>
-          {value && <a href={value} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline"><CheckCircle2 className="h-3.5 w-3.5" /> Uploaded</a>}
+          {value && <span className="inline-flex items-center gap-1 text-xs font-medium text-brand-700"><CheckCircle2 className="h-3.5 w-3.5" /> Uploaded</span>}
         </div>
       ) : (
         <Input type={type === "NUMBER" ? "number" : type === "DATE" ? "date" : "text"} value={value} onChange={(e) => onChange(e.target.value)} />

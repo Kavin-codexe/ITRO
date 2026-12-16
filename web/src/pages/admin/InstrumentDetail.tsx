@@ -409,7 +409,7 @@ export default function AdminInstrumentDetail() {
                     checked={form.trainingRequired}
                     onChange={(e) => setForm({ ...form, trainingRequired: e.target.checked })}
                   />
-                  Training required before booking
+                  Training required before reservation
                 </label>
               </div>
             </CardBody>

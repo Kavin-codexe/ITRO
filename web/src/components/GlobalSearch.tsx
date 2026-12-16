@@ -41,13 +41,13 @@ export default function GlobalSearch({ variant = "header", placeholder }: { vari
     <div ref={box} className={clsx("relative", variant === "hero" ? "w-full" : "w-full")}>
       <form onSubmit={submit}>
         {variant === "hero" ? (
-          <div className="flex flex-col gap-2 rounded-xl border border-surface-border bg-white p-1.5 shadow-pop sm:flex-row">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-faint" />
+          <div className="flex items-center gap-1.5 rounded-xl border border-surface-border bg-white p-1.5 shadow-pop sm:gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-faint sm:left-4" />
               <input value={q} onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)}
-                placeholder={ph} className="w-full rounded-lg border-0 bg-transparent py-3.5 pl-12 pr-3 text-ink placeholder:text-ink-faint focus:outline-none" />
+                placeholder={ph} className="w-full min-w-0 rounded-lg border-0 bg-transparent py-3.5 pl-10 pr-2 text-sm text-ink placeholder:text-ink-faint focus:outline-none sm:pl-12 sm:pr-3 sm:text-base" />
             </div>
-            <button type="submit" className="btn-primary rounded-lg px-6 py-3.5 text-base">Search <ArrowRight className="h-4 w-4" /></button>
+            <button type="submit" className="btn-primary shrink-0 whitespace-nowrap rounded-lg px-3 py-3 text-sm sm:px-6 sm:py-3.5 sm:text-base">Search <ArrowRight className="h-4 w-4" /></button>
           </div>
         ) : (
           <div className="relative">

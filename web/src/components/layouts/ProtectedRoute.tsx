@@ -9,6 +9,9 @@ export function homeForRole(role?: Role) {
     case "SUPER_ADMIN": return "/platform";
     case "OPERATOR": return "/operator";
     case "INDUSTRY_BUYER": return "/app";
+    case "FACULTY":
+    case "RESEARCHER":
+      return "/bookings";
     case "INSTITUTION_ADMIN":
     case "LAB_MANAGER":
       return "/admin";

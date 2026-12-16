@@ -2,6 +2,7 @@ import { Router } from "express";
 import { prisma } from "../db";
 import { AppError } from "../http";
 import { requireAuth, requireRole, currentUser } from "../middleware/auth";
+import { secureOrderFileUrls } from "../controllers/orderDocuments";
 
 export const operatorRouter = Router();
 
@@ -46,6 +47,6 @@ operatorRouter.get(
       }),
     ]);
 
-    res.json({ orders, bookings });
+    res.json({ orders: orders.map(secureOrderFileUrls), bookings });
   }
 );

@@ -17,8 +17,8 @@ const groups: NavGroup[] = [
   {
     title: "Operations",
     items: [
-      { to: "/admin/orders", label: "Service Orders", icon: ClipboardList },
-      { to: "/admin/bookings", label: "Bookings", icon: CalendarCheck },
+      { to: "/admin/orders", label: "Testing Orders", icon: ClipboardList },
+      { to: "/admin/bookings", label: "Machine Reservations", icon: CalendarCheck },
       { to: "/admin/queue", label: "Operator Queue", icon: ListChecks },
     ],
   },

@@ -68,6 +68,11 @@ instrumentsRouter.get("/public/:id", async (req, res) => {
     },
   });
   if (!inst) throw new AppError(404, "Instrument not found");
+  if (
+    !inst.facility.institution.isApproved ||
+    !inst.facility.institution.isPublished ||
+    !inst.facility.institution.onExchange
+  ) throw new AppError(404, "Instrument not found");
 
   // Distinct catalog tests performable on this instrument (via its services' enrolments).
   const perfMap = new Map<string, { id: string; slug: string; name: string; category: string; accreditation: string | null }>();
@@ -187,7 +192,7 @@ instrumentsRouter.get("/browse", async (req, res) => {
 
   const where: any = {
     status: { not: "OFFLINE" },
-    facility: { institution: { isPublished: true, onExchange: true } },
+    facility: { institution: { isApproved: true, isPublished: true, onExchange: true } },
   };
   if (category) where.category = category;
   if (industry) where.industries = { has: industry };
@@ -207,7 +212,7 @@ instrumentsRouter.get("/browse", async (req, res) => {
 
   // Distinct category facet across all browsable equipment (ignores current filters).
   const all = await prisma.instrument.findMany({
-    where: { status: { not: "OFFLINE" }, facility: { institution: { isPublished: true, onExchange: true } } },
+    where: { status: { not: "OFFLINE" }, facility: { institution: { isApproved: true, isPublished: true, onExchange: true } } },
     select: { category: true },
   });
   const categories = [...new Set(all.map((i) => i.category).filter(Boolean))].sort();

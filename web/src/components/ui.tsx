@@ -1,6 +1,6 @@
-import { ReactNode, ButtonHTMLAttributes, InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes, createContext, useContext, useState, useCallback, forwardRef } from "react";
+import { ReactNode, ButtonHTMLAttributes, InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes, createContext, useContext, useId, useState, useCallback, forwardRef } from "react";
 import clsx from "clsx";
-import { Loader2, X, Inbox, AlertCircle, CheckCircle2, Info } from "lucide-react";
+import { Loader2, X, Inbox, AlertCircle, CheckCircle2, Info, Eye, EyeOff } from "lucide-react";
 import { statusTone } from "@/lib/format";
 
 /* ---------- Button ---------- */
@@ -9,7 +9,7 @@ export function Button({ variant = "primary", loading, className, children, ...p
   ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; loading?: boolean }) {
   const cls = { primary: "btn-primary", secondary: "btn-secondary", ghost: "btn-ghost", danger: "btn-danger" }[variant];
   return (
-    <button className={clsx(cls, className)} disabled={loading || props.disabled} {...props}>
+    <button className={clsx("min-h-[44px]", cls, className)} disabled={loading || props.disabled} {...props}>
       {loading && <Loader2 className="h-4 w-4 animate-spin" />} {children}
     </button>
   );
@@ -36,30 +36,69 @@ export function StatusBadge({ status, label }: { status: string; label?: string 
 }
 
 /* ---------- Inputs ---------- */
+const FieldControlId = createContext<string | undefined>(undefined);
+
 export function Field({ label, error, hint, children }:
   { label?: string; error?: string; hint?: string; children: ReactNode }) {
+  const controlId = useId();
   return (
-    <div>
-      {label && <label className="label">{label}</label>}
-      {children}
-      {hint && !error && <p className="mt-1 text-xs text-ink-faint">{hint}</p>}
-      {error && <p className="mt-1 text-xs text-danger">{error}</p>}
-    </div>
+    <FieldControlId.Provider value={controlId}>
+      <div>
+        {label && <label className="label" htmlFor={controlId}>{label}</label>}
+        {children}
+        {hint && !error && <p className="mt-1 text-xs text-ink-faint">{hint}</p>}
+        {error && <p className="mt-1 text-xs text-danger">{error}</p>}
+      </div>
+    </FieldControlId.Provider>
   );
 }
 // forwardRef so react-hook-form's register() ref attaches to the real element.
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(
-  ({ className, ...props }, ref) => <input ref={ref} className={clsx("input", className)} {...props} />
+  ({ className, id, type, ...props }, ref) => {
+    const fieldId = useContext(FieldControlId);
+    const [passwordVisible, setPasswordVisible] = useState(false);
+    const control = (
+      <input
+        ref={ref}
+        id={id ?? fieldId}
+        type={type === "password" && passwordVisible ? "text" : type}
+        className={clsx("input", type === "password" && "pr-12", className)}
+        {...props}
+      />
+    );
+
+    if (type !== "password") return control;
+    return (
+      <div className="relative">
+        {control}
+        <button
+          type="button"
+          className="absolute inset-y-0 right-0 flex min-h-[44px] min-w-[44px] items-center justify-center rounded-r-lg text-ink-muted hover:text-ink focus-visible:outline-none focus-visible:shadow-focus"
+          aria-label={passwordVisible ? "Hide password" : "Show password"}
+          aria-pressed={passwordVisible}
+          onClick={() => setPasswordVisible((visible) => !visible)}
+        >
+          {passwordVisible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+        </button>
+      </div>
+    );
+  }
 );
 Input.displayName = "Input";
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(
-  ({ className, ...props }, ref) => <textarea ref={ref} className={clsx("input", className)} {...props} />
+  ({ className, id, ...props }, ref) => {
+    const fieldId = useContext(FieldControlId);
+    return <textarea ref={ref} id={id ?? fieldId} className={clsx("input", className)} {...props} />;
+  }
 );
 Textarea.displayName = "Textarea";
 
 export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(
-  ({ className, children, ...props }, ref) => <select ref={ref} className={clsx("input", className)} {...props}>{children}</select>
+  ({ className, children, id, ...props }, ref) => {
+    const fieldId = useContext(FieldControlId);
+    return <select ref={ref} id={id ?? fieldId} className={clsx("input", className)} {...props}>{children}</select>;
+  }
 );
 Select.displayName = "Select";
 

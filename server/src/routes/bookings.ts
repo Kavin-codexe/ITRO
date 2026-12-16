@@ -1,17 +1,24 @@
 import { Router } from "express";
 import { z } from "zod";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { AppError, paginate, pageResult, strParam } from "../http";
 import { requireAuth, requireRole, currentUser, type AuthUser } from "../middleware/auth";
 import { createRazorpayOrder, verifyRazorpaySignature, razorpayConfigured } from "../lib/payments";
 import { notify } from "../lib/integrations";
+import { lockInstrumentCapacity } from "../lib/scheduling";
 
 export const bookingsRouter = Router();
 
 // Overlapping usage against the shared capacity pool for a time window.
-async function usedCapacity(instrumentId: string, startAt: Date, endAt: Date): Promise<number> {
+async function usedCapacity(
+  transaction: Prisma.TransactionClient,
+  instrumentId: string,
+  startAt: Date,
+  endAt: Date,
+): Promise<number> {
   const [overlapBookings, overlapReservations] = await Promise.all([
-    prisma.booking.count({
+    transaction.booking.count({
       where: {
         instrumentId,
         status: { in: ["APPROVED", "PENDING"] },
@@ -19,7 +26,7 @@ async function usedCapacity(instrumentId: string, startAt: Date, endAt: Date): P
         endAt: { gt: startAt },
       },
     }),
-    prisma.capacityReservation.count({
+    transaction.capacityReservation.count({
       where: {
         instrumentId,
         status: "HELD",
@@ -91,73 +98,53 @@ bookingsRouter.post(
     const endAt = new Date(body.endAt);
     if (endAt <= startAt) throw new AppError(400, "endAt must be after startAt");
 
-    const instrument = await prisma.instrument.findUnique({
-      where: { id: body.instrumentId },
-      include: { facility: true },
-    });
-    if (!instrument) throw new AppError(404, "Instrument not found");
-    if (u.role !== "SUPER_ADMIN" && instrument.facility.institutionId !== u.institutionId) {
-      throw new AppError(403, "Instrument belongs to another institution");
-    }
-
-    // Training gating
-    if (instrument.trainingRequired) {
-      const training = await prisma.training.findUnique({
-        where: { userId_instrumentId: { userId: u.id, instrumentId: instrument.id } },
+    const booking = await prisma.$transaction(async (transaction) => {
+      await lockInstrumentCapacity(transaction, body.instrumentId);
+      const instrument = await transaction.instrument.findUnique({
+        where: { id: body.instrumentId },
+        include: { facility: true },
       });
-      if (!training) {
-        throw new AppError(403, "Training required for this instrument");
+      if (!instrument) throw new AppError(404, "Instrument not found");
+      if (u.role !== "SUPER_ADMIN" && instrument.facility.institutionId !== u.institutionId) {
+        throw new AppError(403, "Instrument belongs to another institution");
       }
-    }
 
-    // Capacity check against the shared pool: overlapping APPROVED/PENDING bookings
-    // + HELD time-slot reservations must stay under the instrument's concurrency.
-    const [overlapBookings, overlapReservations] = await Promise.all([
-      prisma.booking.count({
-        where: {
+      if (instrument.trainingRequired) {
+        const training = await transaction.training.findUnique({
+          where: { userId_instrumentId: { userId: u.id, instrumentId: instrument.id } },
+        });
+        if (!training) throw new AppError(403, "Training required for this instrument");
+      }
+
+      const used = await usedCapacity(transaction, instrument.id, startAt, endAt);
+      if (used >= Math.max(1, instrument.concurrency)) {
+        throw new AppError(409, "No remaining capacity for this time window");
+      }
+
+      const created = await transaction.booking.create({
+        data: {
           instrumentId: instrument.id,
-          status: { in: ["APPROVED", "PENDING"] },
-          startAt: { lt: endAt },
-          endAt: { gt: startAt },
+          userId: u.id,
+          startAt,
+          endAt,
+          purpose: body.purpose,
+          status: "PENDING",
         },
-      }),
-      prisma.capacityReservation.count({
-        where: {
+      });
+      await transaction.capacityReservation.create({
+        data: {
           instrumentId: instrument.id,
+          bookingId: created.id,
+          startAt,
+          endAt,
+          units: 1,
           status: "HELD",
-          startAt: { lt: endAt },
-          endAt: { gt: startAt },
         },
-      }),
-    ]);
-    const used = overlapBookings + overlapReservations;
-    if (used >= Math.max(1, instrument.concurrency)) {
-      throw new AppError(409, "No remaining capacity for this time window");
-    }
-
-    const booking = await prisma.booking.create({
-      data: {
-        instrumentId: instrument.id,
-        userId: u.id,
-        startAt,
-        endAt,
-        purpose: body.purpose,
-        status: "PENDING",
-      },
-    });
-    // Draw from the same capacity pool as orders via a HELD reservation.
-    await prisma.capacityReservation.create({
-      data: {
-        instrumentId: instrument.id,
-        bookingId: booking.id,
-        startAt,
-        endAt,
-        units: 1,
-        status: "HELD",
-      },
-    });
-    await prisma.auditLog.create({
-      data: { userId: u.id, action: "create", entity: "Booking", entityId: booking.id },
+      });
+      await transaction.auditLog.create({
+        data: { userId: u.id, action: "create", entity: "Booking", entityId: created.id },
+      });
+      return created;
     });
     res.status(201).json(booking);
   }
@@ -253,44 +240,49 @@ bookingsRouter.post("/checkout", requireAuth, requireRole("INDUSTRY_BUYER"), asy
   if (endAt <= startAt) throw new AppError(400, "End time must be after start time");
   if (startAt.getTime() < Date.now() - 60_000) throw new AppError(400, "Start time must be in the future");
 
-  const instrument = await prisma.instrument.findUnique({
-    where: { id: body.instrumentId },
-    include: { facility: { include: { institution: { select: { name: true, currency: true } } } } },
-  });
-  if (!instrument) throw new AppError(404, "Machine not found");
-  if (instrument.status !== "AVAILABLE") throw new AppError(409, `This machine is currently ${instrument.status.toLowerCase()} and cannot be booked online`);
-  if (!(instrument.hourlyRate > 0)) throw new AppError(409, "This machine has no online booking rate. Request a service quote instead.");
-
-  // Capacity check against the shared pool.
-  const used = await usedCapacity(instrument.id, startAt, endAt);
-  if (used >= Math.max(1, instrument.concurrency)) throw new AppError(409, "That time window is fully booked. Pick another slot.");
-
-  const hours = (endAt.getTime() - startAt.getTime()) / 3_600_000;
-  const amount = Math.round(instrument.hourlyRate * hours * 100) / 100;
-  const currency = instrument.facility.institution?.currency || "INR";
   const gateway = await razorpayConfigured();
+  const { booking, amount, currency } = await prisma.$transaction(async (transaction) => {
+    await lockInstrumentCapacity(transaction, body.instrumentId);
+    const instrument = await transaction.instrument.findUnique({
+      where: { id: body.instrumentId },
+      include: { facility: { include: { institution: { select: { name: true, currency: true } } } } },
+    });
+    if (!instrument) throw new AppError(404, "Machine not found");
+    if (instrument.status !== "AVAILABLE") throw new AppError(409, `This machine is currently ${instrument.status.toLowerCase()} and cannot be booked online`);
+    if (!(instrument.hourlyRate > 0)) throw new AppError(409, "This machine has no online booking rate. Request a service quote instead.");
 
-  const booking = await prisma.booking.create({
-    data: {
-      instrumentId: instrument.id,
-      userId: u.id,
-      startAt,
-      endAt,
-      purpose: body.purpose,
-      status: "PENDING",
-      amount,
-      currency,
-      paymentStatus: gateway ? "PENDING" : "NONE",
-      contactName: body.contactName,
-      contactEmail: body.contactEmail,
-      contactPhone: body.contactPhone,
-    },
+    const used = await usedCapacity(transaction, instrument.id, startAt, endAt);
+    if (used >= Math.max(1, instrument.concurrency)) {
+      throw new AppError(409, "That time window is fully booked. Pick another slot.");
+    }
+
+    const hours = (endAt.getTime() - startAt.getTime()) / 3_600_000;
+    const amount = Math.round(instrument.hourlyRate * hours * 100) / 100;
+    const currency = instrument.facility.institution?.currency || "INR";
+    const booking = await transaction.booking.create({
+      data: {
+        instrumentId: instrument.id,
+        userId: u.id,
+        startAt,
+        endAt,
+        purpose: body.purpose,
+        status: "PENDING",
+        amount,
+        currency,
+        paymentStatus: gateway ? "PENDING" : "NONE",
+        contactName: body.contactName,
+        contactEmail: body.contactEmail,
+        contactPhone: body.contactPhone,
+      },
+    });
+    await transaction.capacityReservation.create({
+      data: { instrumentId: instrument.id, bookingId: booking.id, startAt, endAt, units: 1, status: "HELD" },
+    });
+    await transaction.auditLog.create({
+      data: { userId: u.id, action: "checkout", entity: "Booking", entityId: booking.id },
+    });
+    return { booking, amount, currency };
   });
-  // Hold the slot immediately so it isn't double-sold during payment.
-  await prisma.capacityReservation.create({
-    data: { instrumentId: instrument.id, bookingId: booking.id, startAt, endAt, units: 1, status: "HELD" },
-  });
-  await prisma.auditLog.create({ data: { userId: u.id, action: "checkout", entity: "Booking", entityId: booking.id } });
 
   if (!gateway) {
     // No online gateway configured — leave as a pending request the lab confirms.

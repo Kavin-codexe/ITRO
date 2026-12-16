@@ -414,7 +414,7 @@ function ScheduleModal({ instrument, onClose }: { instrument: Instrument | null;
           </div>
 
           <div>
-            <p className="label mb-2">Bookings</p>
+            <p className="label mb-2">Reservations</p>
             {isLoading ? (
               <LoadingBlock />
             ) : isError ? (
@@ -422,8 +422,8 @@ function ScheduleModal({ instrument, onClose }: { instrument: Instrument | null;
             ) : bookings.length === 0 ? (
               <EmptyState
                 icon={<CalendarClock className="h-6 w-6" />}
-                title="No bookings"
-                description="This instrument has no bookings yet."
+                title="No reservations"
+                description="This instrument has no reservations yet."
               />
             ) : (
               <Table>

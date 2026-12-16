@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { getIntegrationConfig } from "./integrations";
+import { fetchWithRetry } from "./httpClient";
 
 export async function razorpayConfigured() {
   const c = await getIntegrationConfig();
@@ -10,7 +11,7 @@ export async function razorpayConfigured() {
 export async function createRazorpayOrder(amountPaise: number, currency: string, receipt: string) {
   const c = await getIntegrationConfig();
   if (!c.razorpayEnabled || !c.razorpayKeyId || !c.razorpayKeySecret) throw new Error("Razorpay is not configured");
-  const res = await fetch("https://api.razorpay.com/v1/orders", {
+  const res = await fetchWithRetry("https://api.razorpay.com/v1/orders", {
     method: "POST",
     headers: {
       Authorization: "Basic " + Buffer.from(`${c.razorpayKeyId}:${c.razorpayKeySecret}`).toString("base64"),

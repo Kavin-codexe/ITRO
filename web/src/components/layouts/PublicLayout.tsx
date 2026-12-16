@@ -5,7 +5,7 @@ import { Menu, X, ChevronDown, Mail, Building2, LifeBuoy, Boxes, UserCog, Shoppi
 import { useConfig } from "@/lib/useConfig";
 import { useAuth, isBuyer, isPlatform, isOperator, isAdmin } from "@/lib/auth";
 import { useQuery } from "@tanstack/react-query";
-import { INDUSTRIES } from "@/lib/taxonomy";
+import { INDUSTRIES, TECH_AREAS } from "@/lib/taxonomy";
 import { fetchTechnologies } from "@/lib/catalog";
 import { iconFor } from "@/lib/industryIcons";
 import { fetchCart } from "@/lib/queries";
@@ -27,11 +27,13 @@ export default function PublicLayout() {
   const dashHome = user
     ? isPlatform(user) ? "/platform"
       : isOperator(user) ? "/operator"
+        : user.role === "FACULTY" || user.role === "RESEARCHER" ? "/bookings"
         : isBuyer(user) ? "/app"
           : isAdmin(user) ? "/admin" : "/app"
     : null;
 
   const techs = useQuery({ queryKey: ["technologies-menu"], queryFn: fetchTechnologies }).data ?? [];
+  const technologyMenu = techs.length > 0 ? techs : TECH_AREAS;
   const isBuyerUser = !!user && isBuyer(user);
   const cartCount = useQuery({ queryKey: ["cart"], queryFn: fetchCart, enabled: isBuyerUser }).data?.lines?.length ?? 0;
   const techHref = (slug: string) => `/technologies/${slug}`;
@@ -52,7 +54,7 @@ export default function PublicLayout() {
           </div>
 
           {/* Desktop nav */}
-          <nav className="ml-auto hidden items-center gap-1 md:flex" onMouseLeave={() => setMenu(null)}>
+          <nav className="ml-auto hidden items-center gap-1 lg:flex" onMouseLeave={() => setMenu(null)}>
             {/* Catalog (its own menu with a sub-menu) */}
             <div className="relative" onMouseEnter={() => setMenu("catalog")}>
               <button className={navTrigger(menu === "catalog")}>
@@ -77,27 +79,23 @@ export default function PublicLayout() {
                 Technology <ChevronDown className={clsx("h-4 w-4 transition", menu === "tech" && "rotate-180")} />
               </button>
               {menu === "tech" && (
-                <div className="absolute left-0 top-full w-[560px] pt-2">
+                <div className="absolute right-0 top-full w-[min(560px,calc(100vw_-_2rem))] pt-2">
                   <div className="card p-3 shadow-pop animate-fade-in">
-                    {techs.length === 0 ? (
-                      <p className="px-3 py-2 text-sm text-ink-muted">No technologies listed yet.</p>
-                    ) : (
-                      <div className="grid max-h-80 grid-cols-2 gap-1 overflow-auto">
-                        {techs.map((t) => {
-                          const TechIcon = iconFor(t.icon);
-                          return (
-                            <Link key={t.slug} to={techHref(t.slug)} onClick={() => setMenu(null)}
-                              className="flex items-start gap-3 rounded-lg p-3 hover:bg-surface-muted transition">
-                              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600"><TechIcon className="h-5 w-5" /></span>
-                              <span>
-                                <span className="block text-sm font-semibold text-ink">{t.title}</span>
-                                {t.blurb && <span className="block text-xs text-ink-muted line-clamp-1">{t.blurb}</span>}
-                              </span>
-                            </Link>
-                          );
-                        })}
-                      </div>
-                    )}
+                    <div className="grid max-h-80 grid-cols-2 gap-1 overflow-auto">
+                      {technologyMenu.map((t) => {
+                        const TechIcon = typeof t.icon === "string" || t.icon == null ? iconFor(t.icon) : t.icon;
+                        return (
+                          <Link key={t.slug} to={techHref(t.slug)} onClick={() => setMenu(null)}
+                            className="flex min-w-0 items-start gap-3 rounded-lg p-3 hover:bg-surface-muted transition">
+                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600"><TechIcon className="h-5 w-5" /></span>
+                            <span className="min-w-0">
+                              <span className="block text-sm font-semibold text-ink">{t.title}</span>
+                              {t.blurb && <span className="block break-words text-xs text-ink-muted line-clamp-2">{t.blurb}</span>}
+                            </span>
+                          </Link>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               )}
@@ -109,16 +107,16 @@ export default function PublicLayout() {
                 Industries <ChevronDown className={clsx("h-4 w-4 transition", menu === "ind" && "rotate-180")} />
               </button>
               {menu === "ind" && (
-                <div className="absolute left-0 top-full w-[560px] pt-2">
+                <div className="absolute right-0 top-full w-[min(560px,calc(100vw_-_2rem))] pt-2">
                   <div className="card p-3 shadow-pop animate-fade-in">
                     <div className="grid grid-cols-2 gap-1">
                       {INDUSTRIES.map((ind) => (
                         <Link key={ind.title} to={indHref(ind.slug)} onClick={() => setMenu(null)}
                           className="flex items-start gap-3 rounded-lg p-3 hover:bg-surface-muted transition">
                           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600"><ind.icon className="h-5 w-5" /></span>
-                          <span>
+                          <span className="min-w-0">
                             <span className="block text-sm font-semibold text-ink">{ind.title}</span>
-                            <span className="block text-xs text-ink-muted">{ind.blurb}</span>
+                            <span className="block break-words text-xs text-ink-muted">{ind.blurb}</span>
                           </span>
                         </Link>
                       ))}
@@ -176,14 +174,21 @@ export default function PublicLayout() {
             )}
           </nav>
 
-          <button onClick={() => setMobileOpen((o) => !o)} className="md:hidden text-ink-soft">
+          <button
+            type="button"
+            onClick={() => setMobileOpen((o) => !o)}
+            aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
+            aria-expanded={mobileOpen}
+            aria-controls="mobile-navigation"
+            className="ml-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-ink-soft transition hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 lg:hidden"
+          >
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
         </div>
 
         {/* Mobile menu */}
         {mobileOpen && (
-          <div className="border-t border-surface-border bg-white px-4 py-3 md:hidden">
+          <div id="mobile-navigation" className="border-t border-surface-border bg-white px-4 py-3 lg:hidden">
             <div className="mb-3"><GlobalSearch variant="header" /></div>
             <MobileSection title="Technologies" open={mobileSection === "tech"} onToggle={() => setMobileSection((s) => s === "tech" ? null : "tech")}>
               {techs.map((t) => (
@@ -236,7 +241,7 @@ export default function PublicLayout() {
           </div>
           <FooterCol title="Technologies" items={techs.map((t) => ({ label: t.title, to: techHref(t.slug) }))} />
           <FooterCol title="Industries" items={INDUSTRIES.slice(0, 6).map((i) => ({ label: i.title, to: indHref(i.slug) }))} />
-          <FooterCol title="Platform" items={[{ label: "Exchange", to: "/exchange" }, { label: "Sign up (buyer)", to: "/register" }, { label: "List a facility", to: "/register-provider" }, { label: "Sign in", to: "/login" }]} />
+          <FooterCol title="Platform" items={[{ label: "Exchange", to: "/exchange" }, { label: "Terms", to: "/terms" }, { label: "Privacy", to: "/privacy" }, { label: "Support", to: "/support" }, { label: "Sign in", to: "/login" }]} />
         </div>
         <div className="border-t border-surface-border">
           <div className="mx-auto max-w-7xl px-4 py-5 text-xs text-ink-faint sm:px-6 lg:px-8">

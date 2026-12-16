@@ -2,9 +2,19 @@ import type { Request, Response, NextFunction } from "express";
 import { ZodError } from "zod";
 import { Prisma } from "@prisma/client";
 import { AppError } from "../http";
+import { log } from "../lib/logger";
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export function errorHandler(err: unknown, _req: Request, res: Response, _next: NextFunction): void {
+export function errorHandler(err: unknown, req: Request, res: Response, _next: NextFunction): void {
+  if (
+    err instanceof SyntaxError &&
+    "status" in err &&
+    (err as SyntaxError & { status?: number }).status === 400
+  ) {
+    res.status(400).json({ error: "Malformed JSON payload" });
+    return;
+  }
+
   if (err instanceof AppError) {
     res.status(err.status).json({ message: err.message, details: err.details });
     return;
@@ -24,12 +34,14 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
       res.status(404).json({ message: "Record not found" });
       return;
     }
-    res.status(400).json({ message: "Database request error", details: { code: err.code } });
-    return;
   }
 
-  const message = err instanceof Error ? err.message : "Internal server error";
-  // eslint-disable-next-line no-console
-  console.error("[error]", err);
-  res.status(500).json({ message });
+  log("error", "Unhandled HTTP error", {
+    requestId: typeof req.headers["x-request-id"] === "string" ? req.headers["x-request-id"] : undefined,
+    method: req.method,
+    path: req.originalUrl,
+    status: 500,
+    error: err instanceof Error ? err.message : String(err),
+  });
+  res.status(500).json({ error: "An unexpected server error occurred" });
 }
