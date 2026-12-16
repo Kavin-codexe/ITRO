@@ -52,13 +52,21 @@ Set `SUPERADMIN_INITIAL_PASSWORD` in `server/.env` before running the seed. To c
 
 ## Development demo logins
 
-| Role | Email | Password |
-|---|---|---|
-| Platform super admin | super@rix.local | `ITRO@12345` |
-| Institution admin | admin@northgate.rix.local | `ITRO@12345` |
-| Lab manager | labmgr@northgate.rix.local | `ITRO@12345` |
-| Operator | operator@northgate.rix.local | `ITRO@12345` |
-| Industry buyer | buyer@meridian.rix.local | `ITRO@12345` |
+These accounts are created only when demo seeding is explicitly enabled in development
+(`SEED_DEMO_USERS=true`). No default demo password is provided. Set
+`DEMO_USERS_PASSWORD` to a password that meets the policy above, or set the corresponding
+per-account password variables (`SUPERADMIN_INITIAL_PASSWORD`,
+`DEMO_INSTITUTION_ADMIN_PASSWORD`, `DEMO_LAB_MANAGER_PASSWORD`,
+`DEMO_OPERATOR_PASSWORD`, and `DEMO_INDUSTRY_BUYER_PASSWORD`) in `server/.env`.
+The configured password is shared only when a per-account value is not provided.
+
+| Role | Email |
+|---|---|
+| Platform super admin | super@rix.local |
+| Institution admin | admin@northgate.rix.local |
+| Lab manager | labmgr@northgate.rix.local |
+| Operator | operator@northgate.rix.local |
+| Industry buyer | buyer@meridian.rix.local |
 
 ## Core modules
 
