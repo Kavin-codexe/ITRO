@@ -23,6 +23,9 @@ const EventDetail = lazy(() => import("@/pages/public/EventDetail"));
 const Providers = lazy(() => import("@/pages/public/Providers"));
 const Experts = lazy(() => import("@/pages/public/Experts"));
 const ExpertProfile = lazy(() => import("@/pages/public/ExpertProfile"));
+const Terms = lazy(() => import("@/pages/public/Terms"));
+const Privacy = lazy(() => import("@/pages/public/Privacy"));
+const Support = lazy(() => import("@/pages/public/Support"));
 
 const Login = lazy(() => import("@/pages/auth/Login"));
 const Register = lazy(() => import("@/pages/auth/Register"));
@@ -37,6 +40,7 @@ const BuyerOrderDetail = lazy(() => import("@/pages/buyer/OrderDetail"));
 const RequestQuote = lazy(() => import("@/pages/buyer/RequestQuote"));
 const BuyerInvoices = lazy(() => import("@/pages/buyer/Invoices"));
 const BuyerCart = lazy(() => import("@/pages/buyer/Cart"));
+const FacultyBookings = lazy(() => import("@/pages/faculty/Bookings"));
 
 const AdminLayout = lazy(() => import("@/components/layouts/AdminLayout"));
 const AdminDashboard = lazy(() => import("@/pages/admin/Dashboard"));
@@ -110,6 +114,9 @@ export default function App() {
         <Route path="/facilities/:id" element={<FacilityDetail />} />
         <Route path="/events" element={<Events />} />
         <Route path="/events/:slug" element={<EventDetail />} />
+        <Route path="/terms" element={<Terms />} />
+        <Route path="/privacy" element={<Privacy />} />
+        <Route path="/support" element={<Support />} />
         {/* Cart lives in the public shell — one continuous shopping flow. Requires
             login to hold items (the page prompts sign-in); checkout stays protected. */}
         <Route path="/cart" element={<BuyerCart />} />
@@ -121,6 +128,16 @@ export default function App() {
       <Route path="/register-provider" element={<RegisterProvider />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
+
+      {/* ---------- Faculty / researcher bookings ---------- */}
+      <Route
+        path="/bookings"
+        element={
+          <ProtectedRoute roles={["FACULTY", "RESEARCHER"]}>
+            <FacultyBookings />
+          </ProtectedRoute>
+        }
+      />
 
       {/* ---------- Buyer ---------- */}
       <Route

@@ -45,7 +45,7 @@ pipeline {
     }
 
     environment {
-        GIT_URL = 'git@github.com:BOSTONHANA/ITRO.git'
+        GIT_URL = 'git@github.com:codexetechnologies-svg/ITRO.git'
         REPO_DIR = 'ITRO'
         PRODUCTION_DEPLOY_HOST = '34.100.132.196'
         PRODUCTION_SSH_USER = 'ubuntu'
@@ -86,8 +86,8 @@ pipeline {
                         !(params.STAGING_PM2_APP_NAME ==~ /^[A-Za-z0-9._-]+$/)) {
                         error('Staging host, SSH user, absolute deploy path, or PM2 name contains unsupported characters.')
                     }
-                    if (!(params.STAGING_API_URL ==~ /^https?:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~-]+)*\/api$/)) {
-                        error('STAGING_API_URL must be a valid HTTP(S) URL ending in /api.')
+                    if (!(params.STAGING_API_URL ==~ /^https:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~-]+)*\/api$/)) {
+                        error('STAGING_API_URL must be a valid HTTPS URL ending in /api.')
                     }
 
                     env.DEPLOY_STAGE_HOST = params.STAGING_DEPLOY_HOST

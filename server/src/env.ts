@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { z } from "zod";
+import { log } from "./lib/logger";
 
 const envSchema = {
   nodeEnv: z.enum(["development", "production", "test"]).default("development"),
@@ -12,6 +13,7 @@ const envSchema = {
   s3AccessKeyId: z.string().trim().default(""),
   s3SecretAccessKey: z.string().trim().default(""),
   s3Endpoint: z.string().trim().default(""),
+  s3PublicEndpoint: z.string().trim().default(""),
   storagePublicBaseUrl: z.string().trim().default(""),
   jwtExpiresIn: z.string().trim().default("7d"),
   corsOrigin: z.string().trim().default("http://localhost:5000"),
@@ -40,10 +42,12 @@ const s3Region = envSchema.s3Region.parse(process.env.S3_REGION ?? "").trim();
 const s3AccessKeyId = envSchema.s3AccessKeyId.parse(process.env.S3_ACCESS_KEY_ID ?? "").trim();
 const s3SecretAccessKey = envSchema.s3SecretAccessKey.parse(process.env.S3_SECRET_ACCESS_KEY ?? "").trim();
 const s3Endpoint = envSchema.s3Endpoint.parse(process.env.S3_ENDPOINT ?? "").trim();
+const s3PublicEndpoint = envSchema.s3PublicEndpoint.parse(process.env.S3_PUBLIC_ENDPOINT ?? "").trim();
 const storagePublicBaseUrl = envSchema.storagePublicBaseUrl
   .parse(process.env.STORAGE_PUBLIC_BASE_URL ?? "")
   .replace(/\/+$/, "");
 const jwtExpiresIn = envSchema.jwtExpiresIn.parse(process.env.JWT_EXPIRES_IN ?? "7d").trim();
+const integrationsEncryptionKey = process.env.INTEGRATIONS_ENCRYPTION_KEY?.trim() ?? "";
 const corsOrigin = envSchema.corsOrigin.parse(process.env.CORS_ORIGIN ?? "http://localhost:5000").trim();
 const publicApiUrl = envSchema.publicApiUrl.parse(process.env.PUBLIC_API_URL ?? "http://localhost:4000").trim();
 const publicWebUrl = envSchema.publicWebUrl.parse(process.env.PUBLIC_WEB_URL ?? "http://localhost:5000").trim();
@@ -102,6 +106,24 @@ function validateJwtSecret(value: string): string | undefined {
   return undefined;
 }
 
+function validateStorageEndpoint(value: string, name: string): string | undefined {
+  if (!value) return undefined;
+
+  try {
+    const url = new URL(value);
+    if (!["http:", "https:"].includes(url.protocol) || !url.hostname || url.username || url.password) {
+      return `${name} must be an absolute HTTP or HTTPS URL without embedded credentials.`;
+    }
+    if (nodeEnv === "production" && url.protocol !== "https:") {
+      return `${name} must use HTTPS in production.`;
+    }
+  } catch {
+    return `${name} must be an absolute HTTP or HTTPS URL.`;
+  }
+
+  return undefined;
+}
+
 const storageConfigurationError = (() => {
   if (!['local', 's3'].includes(storageDriver)) {
     return "STORAGE_DRIVER must be either 'local' or 's3'.";
@@ -109,6 +131,19 @@ const storageConfigurationError = (() => {
 
   if (nodeEnv === "production" && storageDriver !== "s3") {
     return "STORAGE_DRIVER=local is not allowed in production. Configure durable S3-compatible storage.";
+  }
+
+  const endpointErrors = [
+    validateStorageEndpoint(s3Endpoint, "S3_ENDPOINT"),
+    validateStorageEndpoint(s3PublicEndpoint, "S3_PUBLIC_ENDPOINT"),
+  ].filter((error): error is string => !!error);
+  if (endpointErrors.length > 0) return endpointErrors.join(" ");
+
+  if (s3PublicEndpoint && !s3Endpoint) {
+    return "S3_PUBLIC_ENDPOINT requires S3_ENDPOINT to be configured.";
+  }
+  if (nodeEnv === "production" && s3Endpoint && !s3PublicEndpoint) {
+    return "S3_PUBLIC_ENDPOINT is required in production when S3_ENDPOINT is configured so signed downloads use a browser-reachable address.";
   }
 
   if (storageDriver === "s3") {
@@ -125,6 +160,7 @@ const storageConfigurationError = (() => {
       ["S3_REGION", s3Region],
       ["S3_ACCESS_KEY_ID", s3AccessKeyId],
       ["S3_SECRET_ACCESS_KEY", s3SecretAccessKey],
+      ...(s3PublicEndpoint ? [["S3_PUBLIC_ENDPOINT", s3PublicEndpoint]] : []),
       ["STORAGE_PUBLIC_BASE_URL", storagePublicBaseUrl],
     ].filter(([, value]) => isPlaceholderValue(value as string));
 
@@ -145,6 +181,9 @@ const storageConfigurationError = (() => {
       if (!["http:", "https:"].includes(url.protocol) || !url.hostname) {
         return "STORAGE_PUBLIC_BASE_URL must be an absolute HTTP or HTTPS URL.";
       }
+      if (nodeEnv === "production" && url.protocol !== "https:") {
+        return "STORAGE_PUBLIC_BASE_URL must use HTTPS in production.";
+      }
     } catch {
       return "STORAGE_PUBLIC_BASE_URL must be an absolute HTTP or HTTPS URL.";
     }
@@ -159,34 +198,34 @@ const jwtSecretError = validateJwtSecret(rawJwtSecret);
 if (nodeEnv === "development" || nodeEnv === "test") {
   if (databaseConfigurationError) {
     if (nodeEnv === "development") {
-      console.warn(`[configuration] DEVELOPMENT MODE: ${databaseConfigurationError}`);
+      log("warn", "Development database configuration warning", { reason: databaseConfigurationError });
     }
   }
 
   if (storageConfigurationError) {
     if (nodeEnv === "development") {
-      console.warn(`[configuration] DEVELOPMENT MODE: ${storageConfigurationError}`);
+      log("warn", "Development storage configuration warning", { reason: storageConfigurationError });
     }
   }
 
   if (jwtSecretError) {
     if (nodeEnv === "development") {
-      console.warn(`[configuration] DEVELOPMENT MODE: ${jwtSecretError}`);
+      log("warn", "Development JWT configuration warning", { reason: jwtSecretError });
     }
   }
 } else {
   if (databaseConfigurationError) {
-    console.error(`[configuration] ${databaseConfigurationError}`);
+    log("error", "Production database configuration invalid", { reason: databaseConfigurationError });
     process.exit(1);
   }
 
   if (jwtSecretError) {
-    console.error(`[configuration] ${jwtSecretError}`);
+    log("error", "Production JWT configuration invalid", { reason: jwtSecretError });
     process.exit(1);
   }
 
   if (storageConfigurationError) {
-    console.error(`[configuration] ${storageConfigurationError}`);
+    log("error", "Production storage configuration invalid", { reason: storageConfigurationError });
     process.exit(1);
   }
 }
@@ -198,6 +237,7 @@ export const env = {
   databaseConfigurationError,
   jwtSecret,
   jwtExpiresIn,
+  integrationsEncryptionKey,
   corsOrigin,
   publicApiUrl,
   publicWebUrl,
@@ -209,6 +249,7 @@ export const env = {
   s3AccessKeyId,
   s3SecretAccessKey,
   s3Endpoint: s3Endpoint || undefined,
+  s3PublicEndpoint: s3PublicEndpoint || undefined,
   storagePublicBaseUrl: storagePublicBaseUrl || undefined,
   platformName,
   platformTagline,

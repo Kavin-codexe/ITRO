@@ -6,7 +6,7 @@ import { z } from "zod";
 import { prisma } from "../db";
 import { AppError } from "../http";
 import { requireAuth, requireRole, currentUser } from "../middleware/auth";
-import { pendingUploadFilename, pendingUploadKey, privateUploadKeyFromReference } from "../lib/uploads";
+import { hasPdfSignature, hasImageSignature, pendingUploadFilename, pendingUploadKey, privateUploadKeyFromReference } from "../lib/uploads";
 import { secureOrderFileUrls } from "../controllers/orderDocuments";
 import { privateObjectExists, privateObjectReference, putObject } from "../lib/storage";
 import { generateOrderCode, generateBasketCode } from "../lib/tokens";
@@ -99,6 +99,12 @@ const intakeFileUpload = multer({
 
 cartRouter.post("/cart/intake-files", ...buyerOnly, intakeFileUpload.single("file"), async (req, res) => {
   if (!req.file) throw new AppError(400, "No file uploaded (field name must be 'file')");
+  if (req.file.mimetype === "application/pdf" && !hasPdfSignature(req.file.buffer)) {
+    throw new AppError(400, "The uploaded file is not a valid PDF");
+  }
+  if (req.file.mimetype.startsWith("image/") && !hasImageSignature(req.file.buffer, req.file.mimetype)) {
+    throw new AppError(400, "The uploaded file is not a valid image");
+  }
   const originalExtension = path.extname(req.file.originalname).toLowerCase();
   const extension = /^\.[a-z0-9]{1,32}$/.test(originalExtension) ? originalExtension : ".bin";
   const filename = `${crypto.randomBytes(16).toString("hex")}${extension}`;

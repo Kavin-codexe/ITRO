@@ -1,6 +1,8 @@
 import { Router } from "express";
 import { databaseFailureReason, probeDatabase } from "../db";
 import { env } from "../env";
+import { probeStorage } from "../lib/storage";
+import { log } from "../lib/logger";
 import { authRouter } from "./auth";
 import { configRouter } from "./config";
 import { institutionsRouter } from "./institutions";
@@ -29,17 +31,34 @@ import { eventsRouter } from "./events";
 
 export const apiRouter = Router();
 
-apiRouter.get("/health", async (_req, res) => {
+async function dependencyHealthHandler(_req: import("express").Request, res: import("express").Response) {
   const result = await probeDatabase();
-  if (result.connected) {
-    res.json({ status: "ok", database: "connected" });
-    return;
+  const storage = await probeStorage();
+  const databaseStatus = result.connected ? "connected" : "disconnected";
+  const status = result.connected && storage.status === "ok" ? "ok" : "error";
+  const response: Record<string, unknown> = {
+    status,
+    database: { status: databaseStatus },
+    storage: {
+      status: storage.status,
+      driver: storage.driver,
+      detail: storage.detail,
+    },
+  };
+  if (!result.connected) {
+    response.database = {
+      status: "disconnected",
+      reason: env.databaseConfigurationError ?? databaseFailureReason(result.code),
+    };
   }
+  if (status === "error") {
+    log("error", "Dependency readiness check failed", { database: databaseStatus, storage: storage.detail });
+  }
+  res.status(status === "ok" ? 200 : 503).json(response);
+}
 
-  const reason = env.databaseConfigurationError ?? databaseFailureReason(result.code);
-  console.error(`[health] Database connectivity check failed (${result.code ?? "unknown"}): ${reason}`);
-  res.status(503).json({ status: "error", database: "disconnected", reason });
-});
+apiRouter.get("/health", dependencyHealthHandler);
+apiRouter.get("/ready", dependencyHealthHandler);
 
 apiRouter.use("/", uploadsRouter);
 apiRouter.use("/", cartRouter);

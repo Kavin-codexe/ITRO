@@ -12,6 +12,7 @@ import {
   fetchPublicInstrument, fetchInstrumentAvailability, fetchPaymentStatus,
   checkoutBooking, verifyBookingPayment,
 } from "@/lib/queries";
+import { post } from "@/lib/api";
 import { money, dateShort } from "@/lib/format";
 import { imageForCategory } from "@/lib/imagery";
 import { RatingStars } from "@/components/RatingStars";
@@ -549,14 +550,19 @@ function InstrumentBooking({ instrumentId, instrumentName, hourlyRate, status }:
   const [pending, setPending] = useState(false);
   const [done, setDone] = useState<null | { paid: boolean }>(null);
 
-  const bookable = status === "AVAILABLE" && hourlyRate > 0;
+  const institutionBookingRole = user?.role === "FACULTY" || user?.role === "RESEARCHER" || user?.role === "LAB_MANAGER";
+  const bookable = status === "AVAILABLE" && (hourlyRate > 0 || institutionBookingRole);
 
   const { data: avail, isLoading } = useQuery({
     queryKey: ["inst-book-avail", instrumentId],
     queryFn: () => fetchInstrumentAvailability(instrumentId, 14),
     enabled: bookable,
   });
-  const { data: payStatus } = useQuery({ queryKey: ["payment-status"], queryFn: fetchPaymentStatus });
+  const { data: payStatus } = useQuery({
+    queryKey: ["payment-status"],
+    queryFn: fetchPaymentStatus,
+    enabled: user?.role === "INDUSTRY_BUYER",
+  });
 
   const isTimeSlot = !avail || avail.capacityType !== "THROUGHPUT";
   const slotMinutes = avail?.slotMinutes ?? 60;
@@ -595,6 +601,14 @@ function InstrumentBooking({ instrumentId, instrumentName, hourlyRate, status }:
     if (!effectiveStart || !endAt) { toast.push("error", "Pick a time slot first."); return; }
     setPending(true);
     try {
+      if (institutionBookingRole) {
+        await post("/bookings", { instrumentId, startAt: effectiveStart, endAt });
+        setDone({ paid: false });
+        toast.push("success", "Booking request sent — the facility will confirm shortly.");
+        qc.invalidateQueries({ queryKey: ["bookings"] });
+        qc.invalidateQueries({ queryKey: ["inst-book-avail", instrumentId] });
+        return;
+      }
       const res = await checkoutBooking({
         instrumentId, startAt: effectiveStart, endAt,
         contactName: user?.name, contactEmail: user?.email,
@@ -664,7 +678,12 @@ function InstrumentBooking({ instrumentId, instrumentName, hourlyRate, status }:
             ? "Your payment was received and the slot is reserved. Details are in your bookings."
             : "The facility will review and confirm your booking request."}
         </p>
-        <Link to="/app" className="btn-secondary btn-sm mt-4 inline-flex">Go to dashboard</Link>
+        <Link
+          to={user?.role === "FACULTY" || user?.role === "RESEARCHER" ? "/bookings" : "/app"}
+          className="btn-secondary btn-sm mt-4 inline-flex"
+        >
+          Go to dashboard
+        </Link>
       </Card>
     );
   }
@@ -674,7 +693,9 @@ function InstrumentBooking({ instrumentId, instrumentName, hourlyRate, status }:
       <div className="mb-1 flex items-center gap-2 text-sm font-semibold text-ink">
         <CalendarCheck className="h-4 w-4 text-brand-600" /> Book this machine
       </div>
-      <p className="text-xs text-ink-muted">{money(hourlyRate)} / hour</p>
+      <p className="text-xs text-ink-muted">
+        {hourlyRate > 0 ? `${money(hourlyRate)} / hour` : "Institutional booking"}
+      </p>
 
       {isLoading ? (
         <div className="skeleton mt-4 h-28 w-full" />
@@ -721,24 +742,29 @@ function InstrumentBooking({ instrumentId, instrumentName, hourlyRate, status }:
             </div>
           </div>
 
-          <div className="flex items-center justify-between border-t border-surface-border pt-3">
-            <span className="text-sm text-ink-muted">Total</span>
-            <span className="text-lg font-bold text-ink">{money(amount)}</span>
-          </div>
+          {hourlyRate > 0 && (
+            <div className="flex items-center justify-between border-t border-surface-border pt-3">
+              <span className="text-sm text-ink-muted">Total</span>
+              <span className="text-lg font-bold text-ink">{money(amount)}</span>
+            </div>
+          )}
 
           {!user ? (
             <Link to="/login" className="btn-primary btn-sm w-full justify-center"><LogIn className="h-4 w-4" /> Sign in to book</Link>
-          ) : user.role !== "INDUSTRY_BUYER" ? (
+          ) : user.role !== "INDUSTRY_BUYER" && !institutionBookingRole ? (
             <p className="rounded-lg border border-surface-border bg-surface-subtle px-3 py-2 text-xs text-ink-muted">
-              Online booking is available on buyer accounts.
+              Booking is not available for this account.
             </p>
           ) : (
             <Button className="w-full justify-center" loading={pending} disabled={!effectiveStart} onClick={book}>
-              <CreditCard className="h-4 w-4" /> {payStatus?.razorpay ? `Book & pay ${money(amount)}` : "Request booking"}
+              {institutionBookingRole ? <CalendarCheck className="h-4 w-4" /> : <CreditCard className="h-4 w-4" />}
+              {institutionBookingRole ? "Request booking" : payStatus?.razorpay ? `Book & pay ${money(amount)}` : "Request booking"}
             </Button>
           )}
           <p className="text-[11px] text-ink-faint">
-            {payStatus?.razorpay
+            {institutionBookingRole
+              ? "The facility will review and confirm your booking request."
+              : payStatus?.razorpay
               ? "Secure payment via Razorpay. The slot is held while you pay."
               : "No online payment configured — the facility will confirm your request."}
           </p>

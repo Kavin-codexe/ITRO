@@ -8,6 +8,7 @@ import { hashPassword } from "../lib/tokens";
 import { quotePackage } from "../lib/routing";
 import { getIntegrationConfig } from "../lib/integrations";
 import { secureOrderFileUrls } from "../controllers/orderDocuments";
+import { encryptSecret } from "../lib/secretEncryption";
 
 export const platformRouter = Router();
 
@@ -60,10 +61,10 @@ platformRouter.patch("/integrations", async (req, res) => {
   const nonSecret: (keyof typeof b)[] = ["razorpayEnabled", "razorpayKeyId", "emailEnabled", "smtpHost", "smtpPort", "smtpUser", "emailFrom", "whatsappEnabled", "twilioSid", "twilioFrom"];
   for (const k of nonSecret) if (b[k] !== undefined) data[k] = b[k] === "" ? null : b[k];
   // Secrets: only overwrite when a non-empty value is provided (blank keeps the stored value).
-  if (b.razorpayKeySecret) data.razorpayKeySecret = b.razorpayKeySecret;
-  if (b.razorpayWebhookSecret) data.razorpayWebhookSecret = b.razorpayWebhookSecret;
-  if (b.smtpPass) data.smtpPass = b.smtpPass;
-  if (b.twilioToken) data.twilioToken = b.twilioToken;
+  if (b.razorpayKeySecret) data.razorpayKeySecret = encryptSecret(b.razorpayKeySecret);
+  if (b.razorpayWebhookSecret) data.razorpayWebhookSecret = encryptSecret(b.razorpayWebhookSecret);
+  if (b.smtpPass) data.smtpPass = encryptSecret(b.smtpPass);
+  if (b.twilioToken) data.twilioToken = encryptSecret(b.twilioToken);
   await prisma.platformSetting.upsert({ where: { id: "global" }, update: data, create: { id: "global", ...data } });
   await prisma.auditLog.create({ data: { userId: u.id, action: "update", entity: "Integrations", entityId: "global" } });
   res.json({ ok: true });

@@ -13,6 +13,8 @@ import { generateOrderCode, generateInvoiceNumber } from "../lib/tokens";
 import { resolveFee, computeBreakdown } from "../lib/pricing";
 import { reserveForOrder, releaseForOrder } from "../lib/scheduling";
 import { privateObjectReference, putObject } from "../lib/storage";
+import { hasPdfSignature, hasImageSignature } from "../lib/uploads";
+import { isProviderRole } from "../lib/tenant";
 
 export const ordersRouter = Router();
 
@@ -32,7 +34,7 @@ async function loadOrderForActor(id: string, u: AuthUser) {
   const order = await prisma.serviceOrder.findUnique({ where: { id }, include: orderInclude });
   if (!order) throw new AppError(404, "Order not found");
   const isBuyer = order.buyerId === u.id;
-  const isInstitution = u.role !== "INDUSTRY_BUYER" && order.institutionId === u.institutionId;
+  const isInstitution = isProviderRole(u.role) && order.institutionId === u.institutionId;
   if (u.role !== "SUPER_ADMIN" && !isBuyer && !isInstitution) {
     throw new AppError(403, "Cannot access this order");
   }
@@ -69,6 +71,8 @@ const docUpload = multer({
   },
 });
 
+const MAX_ORDER_DOCUMENTS = 10;
+
 function actorRole(isBuyer: boolean, isInstitution: boolean): string {
   return isBuyer ? "buyer" : isInstitution ? "provider" : "platform";
 }
@@ -103,6 +107,18 @@ ordersRouter.post(
     const u = currentUser(req);
     const { order, isBuyer, isInstitution } = await loadOrderForActor(req.params.id, u);
     if (!req.file) throw new AppError(400, "No file uploaded (field name must be 'file')");
+    if (req.file.mimetype === "application/pdf" && !hasPdfSignature(req.file.buffer)) {
+      throw new AppError(400, "The uploaded file is not a valid PDF");
+    }
+    if (req.file.mimetype.startsWith("image/") && !hasImageSignature(req.file.buffer, req.file.mimetype)) {
+      throw new AppError(400, "The uploaded file is not a valid image");
+    }
+    const documentCount = await prisma.orderDocument.count({
+      where: { serviceOrderId: order.id },
+    });
+    if (documentCount >= MAX_ORDER_DOCUMENTS) {
+      throw new AppError(409, `An order can contain at most ${MAX_ORDER_DOCUMENTS} documents`);
+    }
     const originalExtension = path.extname(req.file.originalname).toLowerCase();
     const extension = /^\.[a-z0-9]{1,32}$/.test(originalExtension) ? originalExtension : ".bin";
     const filename = `${crypto.randomBytes(16).toString("hex")}${extension}`;
@@ -183,9 +199,11 @@ ordersRouter.get("/", requireAuth, async (req, res) => {
   const where: any = {};
   if (u.role === "SUPER_ADMIN") {
     // no scope
-  } else {
+  } else if (isProviderRole(u.role)) {
     if (!u.institutionId) throw new AppError(403, "User is not associated with an institution");
     where.institutionId = u.institutionId;
+  } else {
+    throw new AppError(403, "Insufficient permissions");
   }
   const status = strParam(req.query, "status");
   if (status) where.status = status;
@@ -262,9 +280,15 @@ const createSchema = z.object({
 ordersRouter.post("/", requireAuth, requireRole("INDUSTRY_BUYER"), async (req, res) => {
   const u = currentUser(req);
   const body = createSchema.parse(req.body);
-  const service = await prisma.service.findUnique({ where: { id: body.serviceId } });
+  const service = await prisma.service.findUnique({
+    where: { id: body.serviceId },
+    include: { institution: { select: { isApproved: true, isPublished: true, onExchange: true } } },
+  });
   if (!service) throw new AppError(404, "Service not found");
   if (!service.isActive) throw new AppError(400, "Service is not available");
+  if (!service.institution.isApproved || !service.institution.isPublished || !service.institution.onExchange) {
+    throw new AppError(404, "Service not found");
+  }
 
   const code = await generateOrderCode();
   const order = await prisma.serviceOrder.create({

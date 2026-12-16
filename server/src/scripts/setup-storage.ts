@@ -14,6 +14,7 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 const bucket = process.env.S3_BUCKET_NAME?.trim();
 const region = process.env.S3_REGION?.trim();
 const endpoint = process.env.S3_ENDPOINT?.trim();
+const publicEndpoint = process.env.S3_PUBLIC_ENDPOINT?.trim() || endpoint;
 const accessKeyId = process.env.S3_ACCESS_KEY_ID?.trim();
 const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY?.trim();
 const publicBaseUrl = process.env.STORAGE_PUBLIC_BASE_URL?.trim();
@@ -27,6 +28,12 @@ if (!bucket || !region || !accessKeyId || !secretAccessKey) {
 if (!publicBaseUrl) {
   throw new Error("STORAGE_PUBLIC_BASE_URL is required for the anonymous public/private access check.");
 }
+if (publicEndpoint && !endpoint) {
+  throw new Error("S3_PUBLIC_ENDPOINT requires S3_ENDPOINT to be configured.");
+}
+if (process.env.NODE_ENV === "production" && endpoint && !process.env.S3_PUBLIC_ENDPOINT?.trim()) {
+  throw new Error("S3_PUBLIC_ENDPOINT is required in production when S3_ENDPOINT is configured.");
+}
 if (secretAccessKey === "ChangeThisStrongSecretKey123!" ||
     process.env.VGW_ROOT_SECRET_KEY?.trim() === "ChangeThisStrongSecretKey123!") {
   console.warn("WARNING: The VersityGW/S3 secret is still set to the sample value; rotate it before production exposure.");
@@ -38,6 +45,14 @@ const client = new S3Client({
   forcePathStyle: Boolean(endpoint),
   credentials: { accessKeyId, secretAccessKey },
 });
+const privateDownloadClient = publicEndpoint === endpoint
+  ? client
+  : new S3Client({
+      region,
+      endpoint: publicEndpoint || undefined,
+      forcePathStyle: Boolean(publicEndpoint),
+      credentials: { accessKeyId, secretAccessKey },
+    });
 
 const policy = {
   Version: "2012-10-17",
@@ -139,7 +154,7 @@ try {
   console.log("Anonymous HTTP access check passed: public=200, private=403.");
 
   const privatePresignedUrl = await getSignedUrl(
-    client,
+    privateDownloadClient,
     new GetObjectCommand({ Bucket: bucket, Key: privateKey }),
     { expiresIn: 300 },
   );

@@ -27,6 +27,7 @@ export default function PublicLayout() {
   const dashHome = user
     ? isPlatform(user) ? "/platform"
       : isOperator(user) ? "/operator"
+        : user.role === "FACULTY" || user.role === "RESEARCHER" ? "/bookings"
         : isBuyer(user) ? "/app"
           : isAdmin(user) ? "/admin" : "/app"
     : null;
@@ -240,7 +241,7 @@ export default function PublicLayout() {
           </div>
           <FooterCol title="Technologies" items={techs.map((t) => ({ label: t.title, to: techHref(t.slug) }))} />
           <FooterCol title="Industries" items={INDUSTRIES.slice(0, 6).map((i) => ({ label: i.title, to: indHref(i.slug) }))} />
-          <FooterCol title="Platform" items={[{ label: "Exchange", to: "/exchange" }, { label: "Sign up (buyer)", to: "/register" }, { label: "List a facility", to: "/register-provider" }, { label: "Sign in", to: "/login" }]} />
+          <FooterCol title="Platform" items={[{ label: "Exchange", to: "/exchange" }, { label: "Terms", to: "/terms" }, { label: "Privacy", to: "/privacy" }, { label: "Support", to: "/support" }, { label: "Sign in", to: "/login" }]} />
         </div>
         <div className="border-t border-surface-border">
           <div className="mx-auto max-w-7xl px-4 py-5 text-xs text-ink-faint sm:px-6 lg:px-8">

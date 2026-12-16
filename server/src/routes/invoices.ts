@@ -2,6 +2,7 @@ import { Router } from "express";
 import { prisma } from "../db";
 import { AppError, paginate, pageResult, strParam } from "../http";
 import { requireAuth, currentUser, type AuthUser } from "../middleware/auth";
+import { isProviderRole } from "../lib/tenant";
 
 export const invoicesRouter = Router();
 
@@ -12,7 +13,7 @@ async function loadInvoiceForActor(id: string, u: AuthUser) {
   });
   if (!invoice) throw new AppError(404, "Invoice not found");
   const isBuyer = invoice.order.buyerId === u.id;
-  const isInstitution = u.role !== "INDUSTRY_BUYER" && invoice.institutionId === u.institutionId;
+  const isInstitution = isProviderRole(u.role) && invoice.institutionId === u.institutionId;
   if (u.role !== "SUPER_ADMIN" && !isBuyer && !isInstitution) {
     throw new AppError(403, "Cannot access this invoice");
   }
@@ -28,9 +29,11 @@ invoicesRouter.get("/", requireAuth, async (req, res) => {
     // no scope
   } else if (u.role === "INDUSTRY_BUYER") {
     where.order = { buyerId: u.id };
-  } else {
+  } else if (isProviderRole(u.role)) {
     if (!u.institutionId) throw new AppError(403, "User is not associated with an institution");
     where.institutionId = u.institutionId;
+  } else {
+    throw new AppError(403, "Insufficient permissions");
   }
   const status = strParam(req.query, "status");
   if (status) where.status = status;

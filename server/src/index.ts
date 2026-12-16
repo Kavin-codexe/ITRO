@@ -1,17 +1,58 @@
 import "express-async-errors";
 import express from "express";
 import cors from "cors";
-import morgan from "morgan";
+import crypto from "node:crypto";
+import helmet from "helmet";
 import path from "node:path";
 import { env } from "./env";
 import { databaseFailureReason, probeDatabase } from "./db";
 import { apiRouter } from "./routes/index";
 import { errorHandler } from "./middleware/error";
 import { publicObjectUrl } from "./lib/storage";
+import { log } from "./lib/logger";
 
 const app = express();
+app.set("trust proxy", 1);
+
+if (env.nodeEnv === "production" && env.corsOrigin === "*") {
+  throw new Error("CORS_ORIGIN=* is not allowed in production.");
+}
 
 app.disable("x-powered-by");
+app.use((req, res, next) => {
+  const requestIdHeader = req.headers["x-request-id"];
+  const requestId = typeof requestIdHeader === "string" && requestIdHeader.trim()
+    ? requestIdHeader.trim()
+    : crypto.randomUUID();
+  res.setHeader("X-Request-ID", requestId);
+  (req as express.Request & { requestId?: string }).requestId = requestId;
+  const started = process.hrtime.bigint();
+  res.on("finish", () => {
+    const durationMs = Number(process.hrtime.bigint() - started) / 1_000_000;
+    log("info", "HTTP request completed", {
+      requestId,
+      method: req.method,
+      path: req.originalUrl,
+      status: res.statusCode,
+      durationMs: Math.round(durationMs * 100) / 100,
+    });
+  });
+  next();
+});
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: "cross-origin" },
+  contentSecurityPolicy: {
+    directives: {
+      "default-src": ["'self'"],
+      "base-uri": ["'self'"],
+      "frame-ancestors": ["'self'"],
+      "img-src": ["'self'", "data:", "blob:", "https:"],
+      "script-src": ["'self'"],
+      "style-src": ["'self'", "'unsafe-inline'"],
+      "connect-src": ["'self'", "https:"],
+    },
+  },
+}));
 
 app.use((_req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
@@ -81,8 +122,6 @@ app.use(
     credentials: true,
   })
 );
-app.use(morgan(env.nodeEnv === "development" ? "dev" : "combined"));
-
 app.use("/api", apiRouter);
 
 app.use((_req, res) => {
@@ -93,30 +132,47 @@ app.use(errorHandler);
 
 async function startServer() {
   if (env.databaseConfigurationError) {
-    console.error(`[database] ${env.databaseConfigurationError}`);
+    log("error", "Database configuration is invalid", { reason: env.databaseConfigurationError });
     if (env.nodeEnv === "production") {
-      console.error("[database] Production startup is blocked because DATABASE_URL is invalid or missing.");
+      log("error", "Production startup blocked: DATABASE_URL is invalid or missing");
       return;
     }
-    console.warn("[database] Development mode fallback: starting in degraded mode; /api/health will return 503 until the database is configured.");
+    log("warn", "Development startup degraded: database is not configured");
   } else {
     const result = await probeDatabase();
     if (result.connected) {
-      console.log("[database] PostgreSQL connectivity check passed.");
+      log("info", "PostgreSQL connectivity check passed");
     } else {
       const reason = databaseFailureReason(result.code);
-      console.error(`[database] Startup connectivity check failed (${result.code ?? "unknown"}): ${reason}`);
+      log("error", "PostgreSQL startup connectivity check failed", { code: result.code, reason });
       if (env.nodeEnv === "production") {
-        console.error("[database] Production startup is blocked until PostgreSQL is reachable.");
+        log("error", "Production startup blocked: PostgreSQL is unreachable");
         return;
       }
-      console.warn("[database] Development mode fallback: starting in degraded mode; /api/health will return 503 until the database is available.");
+      log("warn", "Development startup degraded: PostgreSQL is unavailable");
     }
   }
 
-  app.listen(env.port, () => {
-    console.log(`[RIX] ${env.platformName} API listening on http://localhost:${env.port}/api`);
+  const server = app.listen(env.port, () => {
+    log("info", "API server listening", { port: env.port, path: "/api" });
   });
+  let shuttingDown = false;
+  const shutdown = (signal: string, error?: unknown) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    log(error ? "error" : "info", "API server shutting down", {
+      signal,
+      ...(error instanceof Error ? { error: error.message, stack: error.stack } : {}),
+    });
+    server.close((closeError) => {
+      if (closeError) log("error", "HTTP server close failed", { error: closeError.message });
+      process.exit(error || closeError ? 1 : 0);
+    });
+  };
+  process.once("SIGTERM", () => shutdown("SIGTERM"));
+  process.once("SIGINT", () => shutdown("SIGINT"));
+  process.on("unhandledRejection", (reason) => shutdown("unhandledRejection", reason));
+  process.on("uncaughtException", (error) => shutdown("uncaughtException", error));
 }
 
 void startServer();

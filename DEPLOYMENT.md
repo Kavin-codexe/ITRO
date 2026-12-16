@@ -568,8 +568,19 @@ never mounted as static files.
 The public image upload accepts JPEG, PNG, GIF, WebP, and AVIF. Private document
 uploads accept images, PDF, Word, Excel, text, and common CAD formats (`DWG`,
 `DXF`, `STEP/STP`, `IGES/IGS`, `STL`, `3MF`, `OBJ`, `GLTF`, and `GLB`); each
-multipart upload is limited to 15 MB. Keep the reverse proxy limit above that
-(for example `client_max_body_size 20m` in Nginx).
+multipart upload is limited to 15 MB. PDF uploads require a `%PDF-` signature
+within the first 1 KB; this is a basic type check, not malware scanning. Keep
+the reverse proxy limit above 15 MB (for example
+`client_max_body_size 20m` in Nginx).
+
+For S3-compatible storage, `S3_ENDPOINT` is the backend's endpoint and
+`S3_PUBLIC_ENDPOINT` is the browser-reachable endpoint used when signing private
+download URLs. They may be the same URL. In local development,
+`S3_PUBLIC_ENDPOINT` falls back to `S3_ENDPOINT`; production requires it when a
+custom `S3_ENDPOINT` is configured. The public endpoint must accept the same
+bucket/path-style SigV4 requests and preserve the signed host, path, and query.
+`STORAGE_PUBLIC_BASE_URL` is separate: it is the public-media base URL, not the
+private-download endpoint.
 
 ### 9.0.1 Configure AWS S3
 
@@ -619,6 +630,7 @@ multipart upload is limited to 15 MB. Keep the reverse proxy limit above that
    S3_BUCKET_NAME=your-r2-bucket
    S3_REGION=auto
    S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com
+   S3_PUBLIC_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com
    S3_ACCESS_KEY_ID=<r2-access-key-id>
    S3_SECRET_ACCESS_KEY=<r2-secret-access-key>
    STORAGE_PUBLIC_BASE_URL=https://media.example.com
@@ -626,13 +638,42 @@ multipart upload is limited to 15 MB. Keep the reverse proxy limit above that
 
    `STORAGE_PUBLIC_BASE_URL` is required with a custom S3 endpoint. It must map
    the bucket root; the application appends `/public/<object-key>`.
-3. Keep private-object access restricted. Presigned URLs are issued by the API
+3. Keep private-object access restricted. Presigned URLs use
+   `S3_PUBLIC_ENDPOINT` (the same R2 endpoint here) and are issued by the API
    only after order membership authorization and expire after five minutes.
    Configure CDN caching only for the public custom domain/prefix.
 4. Apply the same staging verification and credentials-separation practices as
    for AWS.
 
-### 9.0.3 Moving existing local files
+### 9.0.3 Configure VersityGW
+
+1. Deploy VersityGW on durable storage with TLS. The API host must reach
+   `S3_ENDPOINT`; browsers must reach `S3_PUBLIC_ENDPOINT` to follow private
+   presigned-download redirects. Do not use `localhost` unless the API and
+   browser are on the same host as VersityGW.
+2. Configure the API's secret environment:
+
+   ```dotenv
+   STORAGE_DRIVER=s3
+   S3_BUCKET_NAME=itro-storage
+   S3_REGION=us-east-1
+   S3_ENDPOINT=https://versitygw.internal.example
+   S3_PUBLIC_ENDPOINT=https://objects.example.com
+   S3_ACCESS_KEY_ID=<least-privilege-access-key>
+   S3_SECRET_ACCESS_KEY=<least-privilege-secret>
+   STORAGE_PUBLIC_BASE_URL=https://media.example.com/itro-storage
+   ```
+
+   The public media URL must map to the bucket root. Keep the private prefix
+   non-public; the storage setup check verifies public and private access as well
+   as a presigned private read. Run `npm run storage:setup` from the API host
+   against **staging first**; it creates the bucket if missing and applies a
+   bucket policy.
+3. Verify an authorized order party can upload and download a PDF, an unrelated
+   user is denied, and anonymous requests cannot read `private/*`. Configure
+   backups, retention, monitoring, and key rotation before production use.
+
+### 9.0.4 Moving existing local files
 
 Before switching an existing deployment to S3, copy existing public files to
 the S3 bucket's `public/` prefix and private files to `private/`, preserving

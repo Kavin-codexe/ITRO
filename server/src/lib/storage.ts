@@ -1,10 +1,11 @@
-import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { GetObjectCommand, HeadBucketCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { createReadStream } from "node:fs";
 import { lstat, mkdir, writeFile } from "node:fs/promises";
 import { Readable } from "node:stream";
 import path from "node:path";
 import { env } from "../env";
+import { NodeHttpHandler } from "@smithy/node-http-handler";
 
 export type StorageVisibility = "public" | "private";
 export const PRIVATE_REFERENCE_PREFIX = "storage://private/";
@@ -13,21 +14,36 @@ const publicDirectory = path.resolve(env.storageLocalRoot, "public-uploads");
 const privateDirectory = path.resolve(env.storageLocalRoot, "uploads");
 
 let client: S3Client | undefined;
+let privateDownloadClientInstance: S3Client | undefined;
+
+function createS3Client(endpoint: string | undefined): S3Client {
+  return new S3Client({
+    region: env.s3Region,
+    endpoint,
+    forcePathStyle: Boolean(endpoint),
+    maxAttempts: 3,
+    requestHandler: new NodeHttpHandler({
+      connectionTimeout: 5_000,
+      socketTimeout: 15_000,
+    }),
+    credentials: {
+      accessKeyId: env.s3AccessKeyId,
+      secretAccessKey: env.s3SecretAccessKey,
+    },
+  });
+}
 
 function s3Client(): S3Client {
-  if (!client) {
-    if (env.storageDriver !== "s3") throw new Error("S3 client requested while STORAGE_DRIVER is not 's3'.");
-    client = new S3Client({
-      region: env.s3Region,
-      endpoint: env.s3Endpoint,
-      forcePathStyle: Boolean(env.s3Endpoint),
-      credentials: {
-        accessKeyId: env.s3AccessKeyId,
-        secretAccessKey: env.s3SecretAccessKey,
-      },
-    });
-  }
+  if (env.storageDriver !== "s3") throw new Error("S3 client requested while STORAGE_DRIVER is not 's3'.");
+  client ??= createS3Client(env.s3Endpoint);
   return client;
+}
+
+function privateDownloadClient(): S3Client {
+  const publicEndpoint = env.s3PublicEndpoint || env.s3Endpoint;
+  if (publicEndpoint === env.s3Endpoint) return s3Client();
+  privateDownloadClientInstance ??= createS3Client(publicEndpoint);
+  return privateDownloadClientInstance;
 }
 
 function safeKey(key: string): string {
@@ -131,6 +147,33 @@ export async function privateObjectExists(key: string): Promise<boolean> {
   }
 }
 
+export interface StorageProbe {
+  status: "ok" | "error";
+  driver: "local" | "s3";
+  detail: "reachable" | "configured" | "not_reachable" | "missing_configuration";
+}
+
+export async function probeStorage(): Promise<StorageProbe> {
+  if (env.storageDriver === "local") {
+    return {
+      status: env.storageConfigurationError ? "error" : "ok",
+      driver: "local",
+      detail: env.storageConfigurationError ? "missing_configuration" : "configured",
+    };
+  }
+
+  if (env.storageConfigurationError) {
+    return { status: "error", driver: "s3", detail: "missing_configuration" };
+  }
+
+  try {
+    await s3Client().send(new HeadBucketCommand({ Bucket: env.s3BucketName }));
+    return { status: "ok", driver: "s3", detail: "reachable" };
+  } catch {
+    return { status: "error", driver: "s3", detail: "not_reachable" };
+  }
+}
+
 export async function openPrivateObject(key: string): Promise<Readable> {
   const normalized = safeKey(key);
   if (env.storageDriver === "local") {
@@ -179,7 +222,7 @@ export async function createPrivateDownloadUrl(
   }
   const safeFilename = filename.replace(/[\r\n"\\]/g, "_");
   return getSignedUrl(
-    s3Client(),
+    privateDownloadClient(),
     new GetObjectCommand({
       Bucket: env.s3BucketName,
       Key: bucketKey("private", key),

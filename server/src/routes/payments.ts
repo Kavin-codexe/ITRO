@@ -8,6 +8,7 @@ import { requireAuth, requireRole, currentUser } from "../middleware/auth";
 import { createRazorpayOrder, verifyRazorpaySignature, razorpayConfigured } from "../lib/payments";
 import { notify } from "../lib/integrations";
 import { getIntegrationConfig } from "../lib/integrations";
+import { fetchWithRetry } from "../lib/httpClient";
 
 export const paymentsRouter = Router();
 
@@ -172,7 +173,7 @@ paymentsRouter.post("/payments/razorpay/verify", requireAuth, requireRole("INDUS
   if (!gatewayConfig.razorpayKeyId || !gatewayConfig.razorpayKeySecret) {
     throw new AppError(409, "Razorpay credentials are incomplete");
   }
-  const captured = await fetch(`https://api.razorpay.com/v1/payments/${b.razorpay_payment_id}`, {
+  const captured = await fetchWithRetry(`https://api.razorpay.com/v1/payments/${b.razorpay_payment_id}`, {
     headers: {
       Authorization: "Basic " + Buffer.from(`${gatewayConfig.razorpayKeyId}:${gatewayConfig.razorpayKeySecret}`).toString("base64"),
     },

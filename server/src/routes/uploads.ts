@@ -4,6 +4,7 @@ import crypto from "crypto";
 import { AppError } from "../http";
 import { requireAuth, requireRole } from "../middleware/auth";
 import { putObject, publicObjectUrl } from "../lib/storage";
+import { validateUploadedImage } from "../lib/uploads";
 
 export const uploadsRouter = Router();
 
@@ -42,6 +43,11 @@ uploadsRouter.post(
   upload.single("file"),
   async (req, res) => {
     if (!req.file) throw new AppError(400, "No file uploaded (field name must be 'file')");
+    try {
+      validateUploadedImage(req.file.buffer, req.file.mimetype);
+    } catch {
+      throw new AppError(400, "The uploaded file is not a valid image");
+    }
     const extension = IMAGE_EXTENSIONS[req.file.mimetype];
     if (!extension) throw new AppError(400, "Unsupported image type");
     const key = `images/${crypto.randomBytes(16).toString("hex")}${extension}`;

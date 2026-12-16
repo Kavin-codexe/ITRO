@@ -9,6 +9,7 @@
 //   THROUGHPUT — a daily bucket of `throughputPerDay` units.
 
 import { prisma } from "../db";
+import type { Prisma } from "@prisma/client";
 
 const MS_DAY = 24 * 60 * 60 * 1000;
 const WEEKDAY_KEYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
@@ -536,6 +537,13 @@ export interface ReservationPlacement {
   units: number;
 }
 
+export async function lockInstrumentCapacity(
+  transaction: Prisma.TransactionClient,
+  instrumentId: string,
+): Promise<void> {
+  await transaction.$queryRaw`SELECT "id" FROM "Instrument" WHERE "id" = ${instrumentId} FOR UPDATE`;
+}
+
 /**
  * Find where a new job should be reserved on an instrument.
  * TIME_SLOT → the next available slot (start/end).
@@ -584,32 +592,36 @@ export async function reserveForOrder(serviceOrderId: string, now = new Date()) 
   });
   if (!order || !order.service.instrumentId) return null;
 
-  const existing = await prisma.capacityReservation.findFirst({
-    where: { serviceOrderId, status: "HELD" },
-  });
-  if (existing) return existing;
+  return prisma.$transaction(async (transaction) => {
+    await lockInstrumentCapacity(transaction, order.service.instrumentId!);
 
-  const instrument = await prisma.instrument.findUnique({
-    where: { id: order.service.instrumentId },
-    select: {
-      id: true, facilityId: true, capacityType: true, concurrency: true,
-      throughputPerDay: true, slotMinutes: true, setupMinutes: true,
-      leadTimeDays: true, status: true,
-    },
-  });
-  if (!instrument) return null;
+    const existing = await transaction.capacityReservation.findFirst({
+      where: { serviceOrderId, status: "HELD" },
+    });
+    if (existing) return existing;
 
-  const placement = await findReservationPlacement(instrument, now);
-  return prisma.capacityReservation.create({
-    data: {
-      instrumentId: instrument.id,
-      serviceOrderId,
-      startAt: placement.startAt,
-      endAt: placement.endAt,
-      date: placement.date,
-      units: placement.units,
-      status: "HELD",
-    },
+    const instrument = await transaction.instrument.findUnique({
+      where: { id: order.service.instrumentId! },
+      select: {
+        id: true, facilityId: true, capacityType: true, concurrency: true,
+        throughputPerDay: true, slotMinutes: true, setupMinutes: true,
+        leadTimeDays: true, status: true,
+      },
+    });
+    if (!instrument) return null;
+
+    const placement = await findReservationPlacement(instrument, now);
+    return transaction.capacityReservation.create({
+      data: {
+        instrumentId: instrument.id,
+        serviceOrderId,
+        startAt: placement.startAt,
+        endAt: placement.endAt,
+        date: placement.date,
+        units: placement.units,
+        status: "HELD",
+      },
+    });
   });
 }
 

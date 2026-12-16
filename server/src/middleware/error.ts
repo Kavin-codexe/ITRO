@@ -2,9 +2,10 @@ import type { Request, Response, NextFunction } from "express";
 import { ZodError } from "zod";
 import { Prisma } from "@prisma/client";
 import { AppError } from "../http";
+import { log } from "../lib/logger";
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export function errorHandler(err: unknown, _req: Request, res: Response, _next: NextFunction): void {
+export function errorHandler(err: unknown, req: Request, res: Response, _next: NextFunction): void {
   if (
     err instanceof SyntaxError &&
     "status" in err &&
@@ -35,7 +36,12 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
     }
   }
 
-  // eslint-disable-next-line no-console
-  console.error("[error]", err);
+  log("error", "Unhandled HTTP error", {
+    requestId: typeof req.headers["x-request-id"] === "string" ? req.headers["x-request-id"] : undefined,
+    method: req.method,
+    path: req.originalUrl,
+    status: 500,
+    error: err instanceof Error ? err.message : String(err),
+  });
   res.status(500).json({ error: "An unexpected server error occurred" });
 }

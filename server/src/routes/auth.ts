@@ -9,6 +9,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { env } from "../env";
 import { sendEmail } from "../lib/integrations";
 import { passwordSchema } from "../lib/password";
+import { log } from "../lib/logger";
 
 export const authRouter = Router();
 
@@ -228,10 +229,10 @@ authRouter.post("/forgot-password", authAttemptLimiter, async (req, res) => {
       `<p>Hello ${escapeHtml(user.name)},</p><p>Use the link below within one hour to reset your password:</p><p><a href="${resetUrl.toString()}">Reset password</a></p><p>If you did not request this, you can ignore this email.</p>`,
     );
     if ("skipped" in result) {
-      console.error("[auth] Password reset email was not sent because SMTP is not configured.");
+      log("warn", "Password reset email not sent: SMTP is not configured");
     }
   } catch (error) {
-    console.error("[auth] Password reset email delivery failed.", error);
+    log("error", "Password reset email delivery failed", { error: error instanceof Error ? error.message : String(error) });
   }
 
   res.status(202).json(forgotPasswordResponse);
